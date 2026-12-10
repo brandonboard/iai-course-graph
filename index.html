@@ -1,0 +1,2052 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IAI Course Knowledge Graph Builder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    html, body, #root { height: 100%; margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+
+    // --- BUILT-IN IAI PRESETS ---
+    const IAI_PRESETS = {
+      "M1 900-1": {
+        code: "IAI M1 900-1",
+        title: "Calculus I",
+        credits: "4-5 Semester Credits",
+        description:
+          "Topics include (but are not limited to) the following: limits and continuity; definition of derivative, rate of change, slope; derivatives of polynomial and rational functions; the chain rule; implicit differentials; approximation by differentials; higher order derivatives; Rolle's Theorem and mean value theorem; applications of the derivative; anti-derivative; the definite integral; the fundamental theorem of calculus; area, volume, other applications of the integral; the calculus of the trigonometric functions; logarithmic and exponential functions.",
+        graph: {
+          nodes: [
+            { id: "c1", label: "Limits & Continuity", module: "Foundations", bloom: "Understand", skosUri: "iai:M1-900-1/limits-continuity", description: "Evaluate one-sided and two-sided limits algebraically and graphically, and determine continuity at a point and on intervals.", oerIdea: "Interactive epsilon-delta slider and removable discontinuity explorer.", x: 80, y: 120 },
+            { id: "c2", label: "Definition of Derivative", module: "Differentiation", bloom: "Understand", skosUri: "iai:M1-900-1/derivative-definition", description: "Connect secant slopes and instantaneous rates of change via the limit definition of the derivative.", oerIdea: "Zoom-in tangent line local linearity micro-simulation.", x: 320, y: 80 },
+            { id: "c3", label: "Polynomial & Rational Rules", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/poly-rational-rules", description: "Compute derivatives using power, product, and quotient rules for polynomial and rational expressions.", oerIdea: "Step-by-step derivative rule matcher and practice generator.", x: 320, y: 220 },
+            { id: "c4", label: "Trig, Log & Exp Calculus", module: "Transcendentals", bloom: "Apply", skosUri: "iai:M1-900-1/transcendental-calculus", description: "Differentiate and integrate trigonometric, inverse trigonometric, exponential, and logarithmic functions.", oerIdea: "Visual unit-circle derivative comparison for sin(x) and cos(x).", x: 560, y: 60 },
+            { id: "c5", label: "The Chain Rule", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/chain-rule", description: "Differentiate composite functions by decomposing outer and inner function layers.", oerIdea: "Gear-ratio rate multiplier visualization for nested functions.", x: 560, y: 180 },
+            { id: "c6", label: "Implicit & Higher-Order", module: "Differentiation", bloom: "Analyze", skosUri: "iai:M1-900-1/implicit-higher-order", description: "Find dy/dx for implicitly defined curves and interpret second/higher-order derivatives.", oerIdea: "Related-rates conical tank and ladder slider simulation.", x: 800, y: 110 },
+            { id: "c7", label: "MVT & Differentials", module: "Applications", bloom: "Analyze", skosUri: "iai:M1-900-1/mvt-differentials", description: "Apply Rolle's Theorem, the Mean Value Theorem, and linear approximation via differentials.", oerIdea: "Interactive secant-tangent parallel finder on curved intervals.", x: 800, y: 250 },
+            { id: "c8", label: "Derivative Applications", module: "Applications", bloom: "Evaluate", skosUri: "iai:M1-900-1/derivative-applications", description: "Analyze extrema, concavity, curve sketching, and solve constrained optimization problems.", oerIdea: "Box-folding and fencing optimization sandbox with live area graph.", x: 1040, y: 140 },
+            { id: "c9", label: "Antiderivatives & Definite Integral", module: "Integration", bloom: "Understand", skosUri: "iai:M1-900-1/definite-integral", description: "Approximate net signed area using Riemann sums and find general antiderivatives.", oerIdea: "Left, right, midpoint, and trapezoid Riemann sum width adjuster.", x: 1040, y: 280 },
+            { id: "c10", label: "Fundamental Theorem of Calculus", module: "Integration", bloom: "Analyze", skosUri: "iai:M1-900-1/ftc", description: "Link differentiation and integration via FTC Parts 1 and 2 to evaluate definite integrals.", oerIdea: "Area-accumulation function plotter F(x) = integral from a to x.", x: 1280, y: 160 },
+            { id: "c11", label: "Area, Volume & Integral Apps", module: "Integration", bloom: "Create", skosUri: "iai:M1-900-1/integral-applications", description: "Model and compute area between curves, solids of revolution, and physical accumulation.", oerIdea: "3D washer/shell cross-section revolution previewer.", x: 1500, y: 200 }
+          ],
+          edges: [
+            { source: "c1", target: "c2", label: "prerequisite" },
+            { source: "c2", target: "c3", label: "prerequisite" },
+            { source: "c2", target: "c4", label: "prerequisite" },
+            { source: "c3", target: "c5", label: "prerequisite" },
+            { source: "c4", target: "c5", label: "prerequisite" },
+            { source: "c5", target: "c6", label: "prerequisite" },
+            { source: "c3", target: "c7", label: "prerequisite" },
+            { source: "c6", target: "c8", label: "prerequisite" },
+            { source: "c7", target: "c8", label: "prerequisite" },
+            { source: "c4", target: "c9", label: "prerequisite" },
+            { source: "c7", target: "c9", label: "prerequisite" },
+            { source: "c8", target: "c10", label: "prerequisite" },
+            { source: "c9", target: "c10", label: "prerequisite" },
+            { source: "c10", target: "c11", label: "prerequisite" }
+          ]
+        }
+      },
+      "CS 911": {
+        code: "IAI CS 911",
+        title: "Computer Science I",
+        credits: "3-4 Semester Credits",
+        description:
+          "The first in a sequence of courses for majors in Computer Science, Mathematics, and Engineering. Introduces a disciplined approach to problem-solving and algorithm development, in addition to an introduction to procedural and data abstraction. Covers: selection, repetition, and sequence control structures; program design, testing, and debugging using good programming style; block-structured high-level programming languages; arrays, records, and files.",
+        graph: {
+          nodes: [
+            { id: "cs1", label: "Problem Solving & Algorithms", module: "Core Logic", bloom: "Understand", skosUri: "iai:CS-911/algorithms", description: "Decompose computational problems into step-by-step pseudocode and flowcharts.", oerIdea: "Interactive flowchart stepper for everyday decision tasks.", x: 80, y: 150 },
+            { id: "cs2", label: "Data Types, Variables & Sequence", module: "Core Logic", bloom: "Apply", skosUri: "iai:CS-911/sequence-variables", description: "Declare primitive data types, trace memory assignment, and write sequential I/O statements.", oerIdea: "Memory box visualizer showing variable assignment and type casting.", x: 320, y: 150 },
+            { id: "cs3", label: "Selection Control Structures", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/selection", description: "Implement boolean logic and branching via if/else and switch statements.", oerIdea: "Boolean truth-table gate tester with live branch highlighting.", x: 560, y: 80 },
+            { id: "cs4", label: "Repetition & Loops", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/repetition", description: "Construct definite and indefinite loops (for, while, do-while) and avoid off-by-one errors.", oerIdea: "Loop iteration trace table visualizer.", x: 560, y: 230 },
+            { id: "cs5", label: "Procedural Abstraction & Functions", module: "Abstraction", bloom: "Analyze", skosUri: "iai:CS-911/functions", description: "Design modular functions with parameters, return values, and block-level variable scope.", oerIdea: "Call-stack frame visualizer showing pass-by-value vs reference.", x: 820, y: 150 },
+            { id: "cs6", label: "Testing, Debugging & Style", module: "Engineering", bloom: "Evaluate", skosUri: "iai:CS-911/testing-debugging", description: "Apply unit test cases, trace runtime bugs, and enforce readable documentation standards.", oerIdea: "Interactive buggy-code clinic with breakpoint stepping.", x: 1060, y: 70 },
+            { id: "cs7", label: "Arrays & Data Abstraction", module: "Data Structures", bloom: "Apply", skosUri: "iai:CS-911/arrays", description: "Store, traverse, search, and sort indexed collections using 1D and 2D arrays.", oerIdea: "Array index pointer sandbox for linear search and selection sort.", x: 1060, y: 220 },
+            { id: "cs8", label: "Records (Structs) & File I/O", module: "Data Structures", bloom: "Create", skosUri: "iai:CS-911/records-files", description: "Combine heterogeneous fields into records and persist data using external text/binary files.", oerIdea: "CSV record parser and file stream state simulator.", x: 1320, y: 150 }
+          ],
+          edges: [
+            { source: "cs1", target: "cs2", label: "prerequisite" },
+            { source: "cs2", target: "cs3", label: "prerequisite" },
+            { source: "cs2", target: "cs4", label: "prerequisite" },
+            { source: "cs3", target: "cs5", label: "prerequisite" },
+            { source: "cs4", target: "cs5", label: "prerequisite" },
+            { source: "cs5", target: "cs6", label: "prerequisite" },
+            { source: "cs5", target: "cs7", label: "prerequisite" },
+            { source: "cs6", target: "cs8", label: "prerequisite" },
+            { source: "cs7", target: "cs8", label: "prerequisite" }
+          ]
+        }
+      },
+      "S1 900": {
+        code: "IAI S1 900",
+        title: "Introduction to Biology",
+        credits: "3-4 Semester Credits",
+        description:
+          "An introductory course for non-science majors covering the fundamental principles of biology. Topics include the scientific method, basic chemistry of life, cell structure and function, cellular energetics (photosynthesis and cellular respiration), cell division (mitosis and meiosis), Mendelian and molecular genetics, evolution by natural selection, and basic ecological principles.",
+        graph: {
+          nodes: [
+            { id: "b1", label: "Scientific Method & Nature of Science", module: "Foundations", bloom: "Understand", skosUri: "iai:S1-900/scientific-method", description: "Formulate testable hypotheses, identify control/experimental variables, and interpret empirical data.", oerIdea: "Virtual controlled experiment builder with sample-size noise.", x: 80, y: 140 },
+            { id: "b2", label: "Chemistry of Life & Macromolecules", module: "Molecular Basis", bloom: "Understand", skosUri: "iai:S1-900/chemistry-of-life", description: "Relate water properties, pH, and the four biological macromolecules to cellular roles.", oerIdea: "Interactive dehydration synthesis and hydrolysis builder.", x: 320, y: 140 },
+            { id: "b3", label: "Cell Structure & Membrane Transport", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cell-structure", description: "Compare prokaryotic/eukaryotic organelles and model passive vs. active membrane transport.", oerIdea: "Osmosis tonicity simulator (hypertonic, isotonic, hypotonic).", x: 560, y: 140 },
+            { id: "b4", label: "Cellular Energetics (ATP)", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cellular-energetics", description: "Trace energy flow through photosynthesis and cellular respiration.", oerIdea: "Light-intensity and CO2 rate adjuster for chloroplasts & mitochondria.", x: 820, y: 70 },
+            { id: "b5", label: "Cell Division: Mitosis & Meiosis", module: "Genetics", bloom: "Analyze", skosUri: "iai:S1-900/cell-division", description: "Contrast somatic cell replication (mitosis) with gamete formation and crossing over (meiosis).", oerIdea: "Interactive chromosome alignment and nondisjunction stepper.", x: 820, y: 220 },
+            { id: "b6", label: "Mendelian & Molecular Genetics", module: "Genetics", bloom: "Apply", skosUri: "iai:S1-900/genetics", description: "Predict inheritance via Punnett squares and trace DNA transcription and translation.", oerIdea: "Codon-to-amino-acid ribosome workbench with mutation tester.", x: 1080, y: 150 },
+            { id: "b7", label: "Evolution by Natural Selection", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/evolution", description: "Explain how genetic variation and differential reproduction drive adaptation and speciation.", oerIdea: "Peppered moth / antibiotic resistance allele frequency simulator.", x: 1340, y: 90 },
+            { id: "b8", label: "Ecological Principles & Ecosystems", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/ecology", description: "Analyze trophic energy pyramids, nutrient cycling, and population dynamics.", oerIdea: "Predator-prey Lotka-Volterra population balance sandbox.", x: 1340, y: 220 }
+          ],
+          edges: [
+            { source: "b1", target: "b2", label: "prerequisite" },
+            { source: "b2", target: "b3", label: "prerequisite" },
+            { source: "b3", target: "b4", label: "prerequisite" },
+            { source: "b3", target: "b5", label: "prerequisite" },
+            { source: "b5", target: "b6", label: "prerequisite" },
+            { source: "b4", target: "b7", label: "prerequisite" },
+            { source: "b6", target: "b7", label: "prerequisite" },
+            { source: "b7", target: "b8", label: "prerequisite" }
+          ]
+        }
+      }
+    };
+
+    const BLOOM_COLORS = {
+      Remember: { bg: "#f1f5f9", border: "#64748b", text: "#334155", badge: "bg-slate-200 text-slate-800" },
+      Understand: { bg: "#eff6ff", border: "#3b82f6", text: "#1e3a8a", badge: "bg-blue-100 text-blue-800" },
+      Apply: { bg: "#ecfdf5", border: "#10b981", text: "#065f46", badge: "bg-emerald-100 text-emerald-800" },
+      Analyze: { bg: "#fefce8", border: "#eab308", text: "#713f12", badge: "bg-amber-100 text-amber-800" },
+      Evaluate: { bg: "#fff7ed", border: "#f97316", text: "#7c2d12", badge: "bg-orange-100 text-orange-800" },
+      Create: { bg: "#faf5ff", border: "#a855f7", text: "#581c87", badge: "bg-purple-100 text-purple-800" }
+    };
+
+    const MODULE_PALETTE = [
+      { bg: "#eef2ff", border: "#6366f1", text: "#312e81" },
+      { bg: "#ecfeff", border: "#06b6d4", text: "#164e63" },
+      { bg: "#f0fdf4", border: "#22c55e", text: "#14532d" },
+      { bg: "#fffbeb", border: "#f59e0b", text: "#78350f" },
+      { bg: "#fdf2f8", border: "#ec4899", text: "#831843" },
+      { bg: "#f5f3ff", border: "#8b5cf6", text: "#4c1d95" }
+    ];
+
+    // --- TOPOLOGICAL LAYOUT & DAG ENFORCEMENT ---
+    function computeAcyclicLayout(nodes, edges) {
+      if (!nodes.length) return { nodes: [], edges: [] };
+      const nodeMap = new Map(nodes.map((n) => [n.id, { ...n }]));
+      const validEdges = [];
+      const adj = new Map(nodes.map((n) => [n.id, []]));
+
+      const hasPath = (start, goal) => {
+        const visited = new Set();
+        const stack = [start];
+        while (stack.length) {
+          const curr = stack.pop();
+          if (curr === goal) return true;
+          if (!visited.has(curr)) {
+            visited.add(curr);
+            for (const nxt of adj.get(curr) || []) stack.push(nxt);
+          }
+        }
+        return false;
+      };
+
+      for (const e of edges) {
+        if (!nodeMap.has(e.source) || !nodeMap.has(e.target) || e.source === e.target) continue;
+        if (!hasPath(e.target, e.source)) {
+          validEdges.push(e);
+          adj.get(e.source).push(e.target);
+        }
+      }
+
+      const inDeg = new Map(nodes.map((n) => [n.id, 0]));
+      validEdges.forEach((e) => inDeg.set(e.target, (inDeg.get(e.target) || 0) + 1));
+
+      const rank = new Map(nodes.map((n) => [n.id, 0]));
+      const queue = nodes.filter((n) => inDeg.get(n.id) === 0).map((n) => n.id);
+      const processed = new Set();
+
+      while (queue.length) {
+        const u = queue.shift();
+        processed.add(u);
+        for (const v of adj.get(u) || []) {
+          rank.set(v, Math.max(rank.get(v) || 0, (rank.get(u) || 0) + 1));
+          inDeg.set(v, inDeg.get(v) - 1);
+          if (inDeg.get(v) === 0) queue.push(v);
+        }
+      }
+      nodes.forEach((n) => {
+        if (!processed.has(n.id)) rank.set(n.id, 0);
+      });
+
+      const columns = new Map();
+      nodes.forEach((n) => {
+        const r = rank.get(n.id) || 0;
+        if (!columns.has(r)) columns.set(r, []);
+        columns.get(r).push(n.id);
+      });
+
+      const sortedCols = Array.from(columns.keys()).sort((a, b) => a - b);
+      const COL_WIDTH = 270;
+      const ROW_HEIGHT = 135;
+
+      sortedCols.forEach((colIdx) => {
+        const colNodes = columns.get(colIdx);
+        if (colIdx > 0) {
+          colNodes.sort((a, b) => {
+            const parentsA = validEdges.filter((e) => e.target === a).map((e) => nodeMap.get(e.source)?.y ?? 0);
+            const parentsB = validEdges.filter((e) => e.target === b).map((e) => nodeMap.get(e.source)?.y ?? 0);
+            const avgA = parentsA.length ? parentsA.reduce((s, v) => s + v, 0) / parentsA.length : 0;
+            const avgB = parentsB.length ? parentsB.reduce((s, v) => s + v, 0) / parentsB.length : 0;
+            return avgA - avgB;
+          });
+        }
+        const totalHeight = (colNodes.length - 1) * ROW_HEIGHT;
+        const startY = Math.max(60, 240 - totalHeight / 2);
+        colNodes.forEach((id, rowIdx) => {
+          const node = nodeMap.get(id);
+          node.x = 70 + colIdx * COL_WIDTH;
+          node.y = startY + rowIdx * ROW_HEIGHT;
+          node.rank = colIdx;
+        });
+      });
+
+      return { nodes: Array.from(nodeMap.values()), edges: validEdges };
+    }
+
+    // --- LOCAL CLAUSE PARSER FALLBACK ---
+    function parseDescriptionLocally(code, title, description) {
+      const cleaned = description
+        .replace(/Topics include\s*\(but are not limited to\)\s*the following:/gi, "")
+        .replace(/Covers:/gi, ";")
+        .replace(/Includes:/gi, ";");
+      const rawParts = cleaned
+        .split(/[;.\n]+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length > 4 && !/^(an introductory|the first in a sequence|prerequisite)/i.test(s));
+
+      const parts = rawParts.length >= 3 ? rawParts.slice(0, 14) : [
+        `${title} Foundations`,
+        `Core Principles of ${title}`,
+        `Analytical Methods`,
+        `Applied Problem Solving`,
+        `Capstone Synthesis`
+      ];
+
+      const blooms = ["Understand", "Understand", "Apply", "Apply", "Analyze", "Evaluate", "Create"];
+      const slugBase = (code || "IAI-COURSE").replace(/\s+/g, "-");
+
+      const nodes = parts.map((part, idx) => {
+        const label = part.length > 42 ? part.slice(0, 39) + "..." : part.charAt(0).toUpperCase() + part.slice(1);
+        const modNum = Math.floor(idx / Math.max(1, Math.ceil(parts.length / 3))) + 1;
+        return {
+          id: `n${idx + 1}`,
+          label,
+          module: `Module ${modNum}`,
+          bloom: blooms[Math.min(blooms.length - 1, Math.floor((idx / parts.length) * blooms.length))],
+          skosUri: `iai:${slugBase}/concept-${idx + 1}`,
+          description: `Master ${part.toLowerCase()} in alignment with ${code || "IAI"} statewide articulation standards.`,
+          oerIdea: `Interactive concept check and micro-simulation for ${label}.`
+        };
+      });
+
+      const edges = [];
+      for (let i = 1; i < nodes.length; i++) {
+        edges.push({ source: nodes[i - 1].id, target: nodes[i].id, label: "prerequisite" });
+        if (i >= 3 && i % 3 === 0) {
+          edges.push({ source: nodes[i - 2].id, target: nodes[i].id, label: "prerequisite" });
+        }
+      }
+      return computeAcyclicLayout(nodes, edges);
+    }
+
+    // --- EXPORT GENERATORS ---
+    function generateSkosJsonLd(meta, graph) {
+      const baseUri = `https://itransfer.org/skos/${(meta.code || "iai-course").replace(/\s+/g, "-")}`;
+      return JSON.stringify(
+        {
+          "@context": {
+            skos: "http://www.w3.org/2004/02/skos/core#",
+            dct: "http://purl.org/dc/terms/",
+            iai: "https://itransfer.org/vocab/",
+            bloom: "https://purl.org/bloom/"
+          },
+          "@id": baseUri,
+          "@type": "skos:ConceptScheme",
+          "dct:identifier": meta.code,
+          "dct:title": meta.title,
+          "dct:description": meta.description,
+          "skos:hasTopConcept": graph.nodes
+            .filter((n) => !graph.edges.some((e) => e.target === n.id))
+            .map((n) => ({ "@id": `${baseUri}/${n.id}` })),
+          "@graph": graph.nodes.map((n) => {
+            const prereqs = graph.edges.filter((e) => e.target === n.id).map((e) => ({ "@id": `${baseUri}/${e.source}` }));
+            const unlocks = graph.edges.filter((e) => e.source === n.id).map((e) => ({ "@id": `${baseUri}/${e.target}` }));
+            return {
+              "@id": `${baseUri}/${n.id}`,
+              "@type": "skos:Concept",
+              "skos:prefLabel": n.label,
+              "skos:definition": n.description,
+              "skos:inScheme": { "@id": baseUri },
+              "iai:module": n.module,
+              "bloom:cognitiveLevel": n.bloom,
+              "iai:suggestedOerActivity": n.oerIdea,
+              ...(prereqs.length ? { "skos:broader": prereqs } : {}),
+              ...(unlocks.length ? { "skos:narrower": unlocks } : {})
+            };
+          })
+        },
+        null,
+        2
+      );
+    }
+
+    function generateMermaid(meta, graph) {
+      const lines = [`%% ${meta.code}: ${meta.title} - Acyclic Learning Graph`, `flowchart LR`];
+      graph.nodes.forEach((n) => {
+        const safeLabel = n.label.replace(/"/g, "'");
+        lines.push(`  ${n.id}["${safeLabel}<br/><i>(${n.bloom})</i>"]`);
+      });
+      lines.push("");
+      graph.edges.forEach((e) => {
+        lines.push(`  ${e.source} --> ${e.target}`);
+      });
+      return lines.join("\n");
+    }
+
+    function generateAgentSkillMd(meta, graph) {
+      const ordered = [...graph.nodes].sort((a, b) => (a.rank || 0) - (b.rank || 0));
+      const lines = [
+        `---`,
+        `name: ${meta.code.toLowerCase().replace(/\s+/g, "-")}-ground-truth`,
+        `description: Ground-truth learning graph and pedagogical boundary for ${meta.code} (${meta.title}).`,
+        `---`,
+        ``,
+        `# Ground-Truth Course Skill: ${meta.code} — ${meta.title}`,
+        ``,
+        `## Strict Pedagogical Guardrails`,
+        `1. **No Forward References:** Never introduce or assume mastery of a concept before all listed prerequisites have been covered.`,
+        `2. **Scope Boundary:** Restrict all explanations, examples, and assessments to the approved IAI concept nodes below.`,
+        `3. **Bloom Alignment:** Match assessment rigor to each concept's target Bloom's Taxonomy level.`,
+        ``,
+        `## Topological Learning Sequence`,
+        ...ordered.map((n, idx) => {
+          const prereqs = graph.edges
+            .filter((e) => e.target === n.id)
+            .map((e) => graph.nodes.find((x) => x.id === e.source)?.label)
+            .filter(Boolean);
+          return `${idx + 1}. **${n.label}** [${n.module} | Bloom: ${n.bloom}]\n   - *Outcome:* ${n.description}\n   - *Prerequisites:* ${prereqs.length ? prereqs.join(", ") : "None (Entry Node)"}\n   - *OER Activity:* ${n.oerIdea}`;
+        })
+      ];
+      return lines.join("\n");
+    }
+
+    function generateCanvasImsccManifest(meta, graph) {
+      const modules = Array.from(new Set(graph.nodes.map((n) => n.module)));
+      const orgItems = modules
+        .map((mod, mIdx) => {
+          const modNodes = graph.nodes.filter((n) => n.module === mod);
+          const itemsXml = modNodes
+            .map(
+              (n) => `        <item identifier="ITEM_${n.id}" identifierref="RES_${n.id}">
+          <title>${n.label} [${n.bloom}]</title>
+        </item>`
+            )
+            .join("\n");
+          return `      <item identifier="MOD_${mIdx + 1}">
+        <title>${mod}</title>
+${itemsXml}
+      </item>`;
+        })
+        .join("\n");
+
+      const resXml = graph.nodes
+        .map(
+          (n) => `    <resource identifier="RES_${n.id}" type="webcontent" href="wiki_content/${n.id}.html">
+      <file href="wiki_content/${n.id}.html"/>
+    </resource>`
+        )
+        .join("\n");
+
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<manifest identifier="MANIFEST_${meta.code.replace(/\s+/g, "_")}"
+  xmlns="http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1"
+  xmlns:lom="http://ltsc.ieee.org/xsd/imsccv1p1/LOM/resource"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <metadata>
+    <schema>IMS Common Cartridge</schema>
+    <schemaversion>1.1.0</schemaversion>
+    <lom:lom>
+      <lom:general>
+        <lom:title><lom:string>${meta.code}: ${meta.title}</lom:string></lom:title>
+        <lom:description><lom:string>${meta.description}</lom:string></lom:description>
+      </lom:general>
+    </lom:lom>
+  </metadata>
+  <organizations default="ORG_1">
+    <organization identifier="ORG_1" structure="rooted-hierarchy">
+      <item identifier="ROOT">
+${orgItems}
+      </item>
+    </organization>
+  </organizations>
+  <resources>
+${resXml}
+  </resources>
+</manifest>`;
+    }
+
+    function generateXapiManifest(meta, graph) {
+      return JSON.stringify(
+        {
+          profile: "https://w3id.org/xapi/cmi5",
+          courseId: `https://itransfer.org/courses/${meta.code.replace(/\s+/g, "-")}`,
+          title: `${meta.code}: ${meta.title}`,
+          statementsTemplate: graph.nodes.map((n) => ({
+            actor: { objectType: "Agent", mbox: "mailto:student@institution.edu" },
+            verb: { id: "http://adlnet.gov/expapi/verbs/mastered", display: { "en-US": "mastered" } },
+            object: {
+              id: `https://itransfer.org/skos/${meta.code.replace(/\s+/g, "-")}/${n.id}`,
+              definition: {
+                name: { "en-US": n.label },
+                description: { "en-US": n.description },
+                extensions: {
+                  "https://purl.org/bloom/level": n.bloom,
+                  "https://itransfer.org/vocab/module": n.module
+                }
+              }
+            }
+          }))
+        },
+        null,
+        2
+      );
+    }
+
+    function buildStandaloneSimHtml(node, meta) {
+      return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>${node.label} — Interactive OER Micro-Simulation</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 20px; }
+  .card { max-width: 680px; margin: 0 auto; background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .badge { display: inline-block; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+  h2 { margin: 8px 0 6px; font-size: 20px; }
+  p { color: #475569; font-size: 14px; line-height: 1.5; }
+  .box { background: #f1f5f9; border-radius: 8px; padding: 14px; margin: 14px 0; }
+  label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px; }
+  input[type=range] { width: 100%; }
+  .meter { height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .fill { height: 100%; background: #4f46e5; width: 50%; transition: width 0.2s; }
+  button { background: #4f46e5; color: white; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+  button:hover { background: #4338ca; }
+  .feedback { margin-top: 10px; font-size: 13px; font-weight: 600; color: #059669; }
+</style>
+</head>
+<body>
+<div class="card">
+  <span class="badge">${meta.code} • Bloom: ${node.bloom}</span>
+  <h2>${node.label}</h2>
+  <p>${node.description}</p>
+  <div class="box">
+    <label for="param">Interactive Concept Parameter Explorer: <span id="val">50</span>%</label>
+    <input id="param" type="range" min="0" max="100" value="50" oninput="updateSim(this.value)" />
+    <div class="meter"><div id="bar" class="fill"></div></div>
+    <p id="insight" style="margin-top:10px;font-size:13px;">Adjust the parameter to observe how ${node.label} behaves across boundary conditions.</p>
+  </div>
+  <div class="box">
+    <label>Formative Self-Check</label>
+    <p style="margin:4px 0 8px;">Which cognitive action best aligns with mastering <strong>${node.label}</strong> at the <em>${node.bloom}</em> level?</p>
+    <button onclick="checkAns(true)">Apply principles & justify reasoning</button>
+    <button style="background:#64748b;margin-left:6px;" onclick="checkAns(false)">Memorize isolated vocabulary only</button>
+    <div id="fb" class="feedback"></div>
+  </div>
+</div>
+<script>
+  function updateSim(v) {
+    document.getElementById('val').textContent = v;
+    document.getElementById('bar').style.width = v + '%';
+    const msg = v < 30 ? 'Low-regime behavior: verify foundational assumptions.' : v > 75 ? 'Upper-regime behavior: test edge cases and limits.' : 'Mid-regime behavior: observe steady proportional response.';
+    document.getElementById('insight').textContent = msg;
+  }
+  function checkAns(ok) {
+    const fb = document.getElementById('fb');
+    fb.style.color = ok ? '#059669' : '#dc2626';
+    fb.textContent = ok ? 'Correct! This aligns with the ${node.bloom} outcome for ${node.label}.' : 'Not quite — ${meta.code} expects deeper conceptual transfer.';
+  }
+</script>
+</body>
+</html>`;
+    }
+
+    function generateLocalAssessment(mode, targetNode, meta, graph) {
+      const upstream = graph.edges
+        .filter((e) => e.target === targetNode.id)
+        .map((e) => graph.nodes.find((n) => n.id === e.source))
+        .filter(Boolean);
+      const downstream = graph.edges
+        .filter((e) => e.source === targetNode.id)
+        .map((e) => graph.nodes.find((n) => n.id === e.target))
+        .filter(Boolean);
+
+      const prereqName = upstream[0]?.label || "Foundational Principles";
+      const nextName = downstream[0]?.label || "Capstone Synthesis";
+
+      return {
+        title: `${mode.toUpperCase()} Assessment: ${targetNode.label}`,
+        mode,
+        bloomLevel: targetNode.bloom,
+        panelJustification: `Aligned to ${meta.code} (${meta.title}) at the "${targetNode.bloom}" cognitive level. Connects prerequisite "${prereqName}" to downstream outcome "${nextName}".`,
+        questions: [
+          {
+            id: "q1",
+            stem: `In ${meta.title}, a student is solving a problem involving ${targetNode.label}. Which step demonstrates genuine mastery at the ${targetNode.bloom} level?`,
+            options: [
+              { id: "a", text: `Verifying ${prereqName} conditions first, then applying ${targetNode.label} to justify the result.`, isCorrect: true, diagnosis: "Mastery demonstrated." },
+              { id: "b", text: `Skipping ${prereqName} checks and applying a memorized formula blindly.`, isCorrect: false, diagnosis: `Prerequisite gap detected in: ${prereqName}`, remediateNodeId: upstream[0]?.id || targetNode.id },
+              { id: "c", text: `Confusing ${targetNode.label} with downstream procedures from ${nextName}.`, isCorrect: false, diagnosis: "Scope boundary confusion between current and downstream nodes.", remediateNodeId: targetNode.id },
+              { id: "d", text: `Restating the textbook definition without analyzing boundary conditions.`, isCorrect: false, diagnosis: `Below target Bloom level (${targetNode.bloom}).`, remediateNodeId: targetNode.id }
+            ]
+          },
+          {
+            id: "q2",
+            stem: `Suppose a boundary condition in ${targetNode.label} fails to hold. What is the most accurate conclusion?`,
+            options: [
+              { id: "a", text: `The standard conclusion cannot be guaranteed until the foundational assumptions of ${prereqName} are re-evaluated.`, isCorrect: true, diagnosis: "Strong analytical reasoning." },
+              { id: "b", text: `The result remains identical regardless of domain or prerequisite constraints.`, isCorrect: false, diagnosis: `Misconception regarding boundary conditions in ${prereqName}.`, remediateNodeId: upstream[0]?.id || targetNode.id },
+              { id: "c", text: `Only computational rounding changes; the conceptual structure is unaffected.`, isCorrect: false, diagnosis: "Procedural over-reliance.", remediateNodeId: targetNode.id }
+            ]
+          }
+        ],
+        synthesisPrompt: `Design an applied scenario in ${meta.title} that requires starting from "${prereqName}", executing "${targetNode.label}", and preparing outputs needed for "${nextName}". Explain each transition.`,
+        rubric: [
+          { criterion: "Prerequisite Grounding", exemplary: `Explicitly validates all conditions from ${prereqName}.`, developing: `Mentions ${prereqName} partially without verification.` },
+          { criterion: `${targetNode.bloom}-Level Execution`, exemplary: `Accurately executes ${targetNode.label} with clear justification.`, developing: `Procedural steps contain conceptual gaps.` },
+          { criterion: "Downstream Transfer Readiness", exemplary: `Connects findings cleanly toward ${nextName}.`, developing: `Treats topic in isolation.` }
+        ]
+      };
+    }
+
+    // --- MAIN APPLICATION ---
+    function App() {
+      const [activeTab, setActiveTab] = useState("graph");
+      const [selectedPresetKey, setSelectedPresetKey] = useState("M1 900-1");
+      const [courseCode, setCourseCode] = useState(IAI_PRESETS["M1 900-1"].code);
+      const [courseTitle, setCourseTitle] = useState(IAI_PRESETS["M1 900-1"].title);
+      const [courseDescription, setCourseDescription] = useState(IAI_PRESETS["M1 900-1"].description);
+
+      const [graph, setGraph] = useState(() =>
+        computeAcyclicLayout(IAI_PRESETS["M1 900-1"].graph.nodes, IAI_PRESETS["M1 900-1"].graph.edges)
+      );
+      const [selectedNodeId, setSelectedNodeId] = useState("c1");
+      const [colorMode, setColorMode] = useState("module");
+      const [searchTerm, setSearchTerm] = useState("");
+      const [zoom, setZoom] = useState(0.88);
+      const [pan, setPan] = useState({ x: 10, y: 10 });
+      const [isDragging, setIsDragging] = useState(false);
+      const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+      // API Key (BYOK in localStorage)
+      const [apiKey, setApiKey] = useState(() => {
+        try { return localStorage.getItem("iai_gemini_api_key") || ""; } catch { return ""; }
+      });
+      const [showApiModal, setShowApiModal] = useState(false);
+      const [apiKeyDraft, setApiKeyDraft] = useState(apiKey);
+      const [isGenerating, setIsGenerating] = useState(false);
+      const [statusBanner, setStatusBanner] = useState("");
+
+      // Node Editor / Add Node
+      const [isEditingNode, setIsEditingNode] = useState(false);
+      const [editDraft, setEditDraft] = useState(null);
+      const [newPrereqId, setNewPrereqId] = useState("");
+      const [showAddNodeModal, setShowAddNodeModal] = useState(false);
+      const [newNodeForm, setNewNodeForm] = useState({ label: "", module: "Foundations", bloom: "Apply", description: "", prereqId: "" });
+
+      // OER & Micro-Sim Inspector State
+      const [inspectorSubTab, setInspectorSubTab] = useState("details");
+      const [simHtml, setSimHtml] = useState("");
+      const [isGeneratingSim, setIsGeneratingSim] = useState(false);
+
+      // Syllabus Auditor State
+      const [syllabusText, setSyllabusText] = useState(
+        "Week 1: Limits & Continuity\nWeek 2: Definition of Derivative\nWeek 3: Derivative Applications and Optimization\nWeek 4: Polynomial & Rational Rules\nWeek 5: The Chain Rule\nWeek 6: Implicit & Higher-Order\nWeek 7: Antiderivatives & Definite Integral\nWeek 8: Fundamental Theorem of Calculus"
+      );
+      const [auditResult, setAuditResult] = useState(null);
+      const [isAuditing, setIsAuditing] = useState(false);
+
+      // Articulation Mapper State
+      const [targetCourseCode, setTargetCourseCode] = useState("IAI M1 900-2");
+      const [targetCourseTitle, setTargetCourseTitle] = useState("Calculus II");
+      const [targetCourseDesc, setTargetCourseDesc] = useState(
+        "Topics include applications of integration, techniques of integration (integration by parts, trigonometric substitution, partial fractions), improper integrals, indeterminate forms and L'Hopital's rule, infinite sequences and series, Taylor and Maclaurin series, parametric equations, and polar coordinates."
+      );
+      const [articulationResult, setArticulationResult] = useState(null);
+      const [isMappingArticulation, setIsMappingArticulation] = useState(false);
+
+      // Assessment Studio State
+      const [assessMode, setAssessMode] = useState("diagnostic");
+      const [assessTargetId, setAssessTargetId] = useState("c5");
+      const [generatedAssessment, setGeneratedAssessment] = useState(null);
+      const [isGeneratingAssess, setIsGeneratingAssess] = useState(false);
+      const [studentAnswers, setStudentAnswers] = useState({});
+      const [remediationNode, setRemediationNode] = useState(null);
+
+      // Export Modal State
+      const [showExportModal, setShowExportModal] = useState(false);
+      const [exportTab, setExportTab] = useState("skos");
+      const [copiedExport, setCopiedExport] = useState(false);
+
+      const selectedNode = useMemo(
+        () => graph.nodes.find((n) => n.id === selectedNodeId) || graph.nodes[0] || null,
+        [graph.nodes, selectedNodeId]
+      );
+
+      useEffect(() => {
+        if (selectedNode) {
+          setSimHtml(buildStandaloneSimHtml(selectedNode, { code: courseCode, title: courseTitle }));
+          setAssessTargetId(selectedNode.id);
+        }
+      }, [selectedNodeId]);
+
+      const moduleColorMap = useMemo(() => {
+        const mods = Array.from(new Set(graph.nodes.map((n) => n.module)));
+        const map = {};
+        mods.forEach((m, i) => { map[m] = MODULE_PALETTE[i % MODULE_PALETTE.length]; });
+        return map;
+      }, [graph.nodes]);
+
+      const lineageSet = useMemo(() => {
+        if (!selectedNode) return new Set();
+        const set = new Set([selectedNode.id]);
+        const upQueue = [selectedNode.id];
+        while (upQueue.length) {
+          const curr = upQueue.shift();
+          graph.edges.forEach((e) => {
+            if (e.target === curr && !set.has(e.source)) {
+              set.add(e.source);
+              upQueue.push(e.source);
+            }
+          });
+        }
+        const downQueue = [selectedNode.id];
+        while (downQueue.length) {
+          const curr = downQueue.shift();
+          graph.edges.forEach((e) => {
+            if (e.source === curr && !set.has(e.target)) {
+              set.add(e.target);
+              downQueue.push(e.target);
+            }
+          });
+        }
+        return set;
+      }, [selectedNode, graph.edges]);
+
+      // --- GEMINI HELPER ---
+      async function callGeminiJson(prompt, schema) {
+        if (!apiKey) return null;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              ...(schema ? { responseSchema: schema } : {})
+            }
+          })
+        });
+        if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
+        const data = await res.json();
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        return rawText ? JSON.parse(rawText) : null;
+      }
+
+      // --- HANDLERS ---
+      const handleSelectPreset = (key) => {
+        setSelectedPresetKey(key);
+        const p = IAI_PRESETS[key];
+        setCourseCode(p.code);
+        setCourseTitle(p.title);
+        setCourseDescription(p.description);
+        const laidOut = computeAcyclicLayout(p.graph.nodes, p.graph.edges);
+        setGraph(laidOut);
+        setSelectedNodeId(laidOut.nodes[0]?.id || "");
+        setIsEditingNode(false);
+        setStatusBanner(`Loaded preset ${p.code}: ${p.title}`);
+      };
+
+      const handleGenerateGraph = async () => {
+        if (!courseDescription.trim()) return;
+        setIsGenerating(true);
+        setStatusBanner("");
+        try {
+          if (apiKey) {
+            const prompt = `You are an Illinois Articulation Initiative (IAI) curriculum architect. Extract a Directed Acyclic Graph (DAG) of 7 to 12 core concepts and prerequisite dependencies from this IAI course description.\nCourse Code: ${courseCode}\nCourse Title: ${courseTitle}\nDescription: ${courseDescription}\nReturn JSON with { "nodes": [{ "id": "c1", "label": "...", "module": "...", "bloom": "Understand|Apply|Analyze|Evaluate|Create", "description": "...", "oerIdea": "..." }], "edges": [{ "source": "c1", "target": "c2", "label": "prerequisite" }] }.`;
+            const parsed = await callGeminiJson(prompt);
+            if (parsed?.nodes?.length) {
+              const slug = (courseCode || "IAI").replace(/\s+/g, "-");
+              const enriched = parsed.nodes.map((n, idx) => ({
+                ...n,
+                id: n.id || `c${idx + 1}`,
+                skosUri: `iai:${slug}/${n.id || `c${idx + 1}`}`
+              }));
+              const laidOut = computeAcyclicLayout(enriched, parsed.edges || []);
+              setGraph(laidOut);
+              setSelectedNodeId(laidOut.nodes[0]?.id || "");
+              setStatusBanner("Generated acyclic knowledge graph via Gemini Live AI.");
+              setIsGenerating(false);
+              return;
+            }
+          }
+          const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription);
+          setGraph(localGraph);
+          setSelectedNodeId(localGraph.nodes[0]?.id || "");
+          setStatusBanner(apiKey ? "Fallback parser used." : "Generated acyclic graph using built-in local parser (add free Gemini API key for deep semantic extraction).");
+        } catch (err) {
+          const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription);
+          setGraph(localGraph);
+          setSelectedNodeId(localGraph.nodes[0]?.id || "");
+          setStatusBanner(`Switched to local parser (${err.message}).`);
+        } finally {
+          setIsGenerating(false);
+        }
+      };
+
+      const handleSaveNodeEdit = () => {
+        if (!editDraft) return;
+        const updatedNodes = graph.nodes.map((n) => (n.id === editDraft.id ? editDraft : n));
+        setGraph(computeAcyclicLayout(updatedNodes, graph.edges));
+        setIsEditingNode(false);
+      };
+
+      const handleAddPrerequisiteEdge = () => {
+        if (!selectedNode || !newPrereqId || newPrereqId === selectedNode.id) return;
+        const exists = graph.edges.some((e) => e.source === newPrereqId && e.target === selectedNode.id);
+        if (exists) return;
+        const nextEdges = [...graph.edges, { source: newPrereqId, target: selectedNode.id, label: "prerequisite" }];
+        setGraph(computeAcyclicLayout(graph.nodes, nextEdges));
+        setNewPrereqId("");
+      };
+
+      const handleRemoveEdge = (src, tgt) => {
+        const nextEdges = graph.edges.filter((e) => !(e.source === src && e.target === tgt));
+        setGraph(computeAcyclicLayout(graph.nodes, nextEdges));
+      };
+
+      const handleAddNewNode = () => {
+        if (!newNodeForm.label.trim()) return;
+        const newId = `c_${Date.now().toString(36)}`;
+        const slug = (courseCode || "IAI").replace(/\s+/g, "-");
+        const added = {
+          id: newId,
+          label: newNodeForm.label.trim(),
+          module: newNodeForm.module.trim() || "General",
+          bloom: newNodeForm.bloom,
+          skosUri: `iai:${slug}/${newId}`,
+          description: newNodeForm.description.trim() || `Understand and apply ${newNodeForm.label.trim()}.`,
+          oerIdea: `Interactive simulation for ${newNodeForm.label.trim()}.`
+        };
+        const nextNodes = [...graph.nodes, added];
+        const nextEdges = newNodeForm.prereqId
+          ? [...graph.edges, { source: newNodeForm.prereqId, target: newId, label: "prerequisite" }]
+          : graph.edges;
+        setGraph(computeAcyclicLayout(nextNodes, nextEdges));
+        setSelectedNodeId(newId);
+        setShowAddNodeModal(false);
+        setNewNodeForm({ label: "", module: "Foundations", bloom: "Apply", description: "", prereqId: "" });
+      };
+
+      const handleDeleteSelectedNode = () => {
+        if (!selectedNode || graph.nodes.length <= 1) return;
+        const nextNodes = graph.nodes.filter((n) => n.id !== selectedNode.id);
+        const nextEdges = graph.edges.filter((e) => e.source !== selectedNode.id && e.target !== selectedNode.id);
+        const laidOut = computeAcyclicLayout(nextNodes, nextEdges);
+        setGraph(laidOut);
+        setSelectedNodeId(laidOut.nodes[0]?.id || "");
+      };
+
+      const handleGenerateCustomSim = async () => {
+        if (!selectedNode) return;
+        setIsGeneratingSim(true);
+        try {
+          if (apiKey) {
+            const prompt = `Create a standalone, self-contained HTML5 micro-simulation (with inline CSS and vanilla JS, no external libraries) for college students learning "${selectedNode.label}" in ${courseCode} (${courseTitle}). Concept description: ${selectedNode.description}. Suggested activity: ${selectedNode.oerIdea}. Include interactive sliders/controls, live visual feedback, and a quick self-check question. Return JSON: { "html": "<!DOCTYPE html>..." }`;
+            const res = await callGeminiJson(prompt);
+            if (res?.html) {
+              setSimHtml(res.html);
+              setIsGeneratingSim(false);
+              return;
+            }
+          }
+          setSimHtml(buildStandaloneSimHtml(selectedNode, { code: courseCode, title: courseTitle }));
+        } catch {
+          setSimHtml(buildStandaloneSimHtml(selectedNode, { code: courseCode, title: courseTitle }));
+        } finally {
+          setIsGeneratingSim(false);
+        }
+      };
+
+      // --- SYLLABUS AUDITOR ---
+      const handleRunSyllabusAudit = async () => {
+        setIsAuditing(true);
+        const lines = syllabusText
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean);
+
+        // Local semantic token matcher
+        const weekMappings = lines.map((line, idx) => {
+          const lower = line.toLowerCase();
+          const matchedNodes = graph.nodes.filter((n) => {
+            const tokens = n.label.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 3);
+            return tokens.some((tok) => lower.includes(tok));
+          });
+          return { weekIndex: idx + 1, rawText: line, matchedNodes };
+        });
+
+        const firstAppearance = new Map();
+        weekMappings.forEach((wm) => {
+          wm.matchedNodes.forEach((n) => {
+            if (!firstAppearance.has(n.id)) firstAppearance.set(n.id, wm.weekIndex);
+          });
+        });
+
+        const violations = [];
+        graph.edges.forEach((e) => {
+          const srcWeek = firstAppearance.get(e.source);
+          const tgtWeek = firstAppearance.get(e.target);
+          if (srcWeek && tgtWeek && srcWeek > tgtWeek) {
+            const srcNode = graph.nodes.find((n) => n.id === e.source);
+            const tgtNode = graph.nodes.find((n) => n.id === e.target);
+            violations.push({
+              targetLabel: tgtNode?.label,
+              targetWeek: tgtWeek,
+              prereqLabel: srcNode?.label,
+              prereqWeek: srcWeek
+            });
+          }
+        });
+
+        const missingNodes = graph.nodes.filter((n) => !firstAppearance.has(n.id));
+        const coveragePct = Math.round(((graph.nodes.length - missingNodes.length) / Math.max(1, graph.nodes.length)) * 100);
+
+        setAuditResult({ weekMappings, violations, missingNodes, coveragePct });
+        setIsAuditing(false);
+      };
+
+      // --- ARTICULATION MAPPER ---
+      const handleRunArticulation = async () => {
+        setIsMappingArticulation(true);
+        const exitNodes = graph.nodes.filter((n) => !graph.edges.some((e) => e.source === n.id));
+        const targetLower = targetCourseDesc.toLowerCase();
+        const alignedConcepts = graph.nodes.filter((n) => {
+          const tokens = n.label.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 3);
+          return tokens.some((tok) => targetLower.includes(tok));
+        });
+        const bridgeReadiness = Math.min(100, Math.round(65 + (alignedConcepts.length / Math.max(1, graph.nodes.length)) * 35));
+
+        setArticulationResult({
+          sourceCode: courseCode,
+          sourceTitle: courseTitle,
+          targetCode: targetCourseCode,
+          targetTitle: targetCourseTitle,
+          exitNodes,
+          alignedConcepts,
+          bridgeReadiness,
+          recommendations: [
+            `Ensure students master capstone nodes (${exitNodes.map((n) => n.label).join(", ")}) before entering ${targetCourseCode}.`,
+            `Share the W3C SKOS JSON-LD export with receiving Illinois transfer institutions to verify statewide descriptor alignment.`,
+            `Use the Assessment Studio to generate a Day-1 readiness diagnostic for ${targetCourseCode} based on these exit outcomes.`
+          ]
+        });
+        setIsMappingArticulation(false);
+      };
+
+      // --- ASSESSMENT STUDIO ---
+      const handleGenerateAssessment = async () => {
+        const targetNode = graph.nodes.find((n) => n.id === assessTargetId) || selectedNode;
+        if (!targetNode) return;
+        setIsGeneratingAssess(true);
+        setStudentAnswers({});
+        setRemediationNode(null);
+
+        try {
+          if (apiKey) {
+            const upstream = graph.edges
+              .filter((e) => e.target === targetNode.id)
+              .map((e) => graph.nodes.find((n) => n.id === e.source))
+              .filter(Boolean);
+            const prompt = `Generate a graph-aware college assessment for "${targetNode.label}" (Bloom level: ${targetNode.bloom}) in ${courseCode} (${courseTitle}). Description: ${targetNode.description}. Upstream prerequisites: ${upstream.map((u) => `${u.id}:${u.label}`).join(", ") || "None"}. Mode: ${assessMode}. Return JSON: { "title": "...", "bloomLevel": "${targetNode.bloom}", "panelJustification": "...", "questions": [{ "id": "q1", "stem": "...", "options": [{ "id": "a", "text": "...", "isCorrect": true, "diagnosis": "...", "remediateNodeId": "${upstream[0]?.id || targetNode.id}" }] }], "synthesisPrompt": "...", "rubric": [{ "criterion": "...", "exemplary": "...", "developing": "..." }] }`;
+            const res = await callGeminiJson(prompt);
+            if (res?.questions?.length) {
+              setGeneratedAssessment(res);
+              setIsGeneratingAssess(false);
+              return;
+            }
+          }
+          setGeneratedAssessment(generateLocalAssessment(assessMode, targetNode, { code: courseCode, title: courseTitle }, graph));
+        } catch {
+          setGeneratedAssessment(generateLocalAssessment(assessMode, targetNode, { code: courseCode, title: courseTitle }, graph));
+        } finally {
+          setIsGeneratingAssess(false);
+        }
+      };
+
+      const exportContent = useMemo(() => {
+        const meta = { code: courseCode, title: courseTitle, description: courseDescription };
+        if (exportTab === "skos") return generateSkosJsonLd(meta, graph);
+        if (exportTab === "mermaid") return generateMermaid(meta, graph);
+        if (exportTab === "skill") return generateAgentSkillMd(meta, graph);
+        if (exportTab === "imscc") return generateCanvasImsccManifest(meta, graph);
+        if (exportTab === "xapi") return generateXapiManifest(meta, graph);
+        return JSON.stringify({ meta, graph }, null, 2);
+      }, [exportTab, courseCode, courseTitle, courseDescription, graph]);
+
+      const svgDimensions = useMemo(() => {
+        const maxX = Math.max(900, ...graph.nodes.map((n) => (n.x || 0) + 260));
+        const maxY = Math.max(520, ...graph.nodes.map((n) => (n.y || 0) + 140));
+        return { width: maxX, height: maxY };
+      }, [graph.nodes]);
+
+      return (
+        <div className="flex flex-col h-screen bg-slate-50 text-slate-900 overflow-hidden">
+          {/* TOP HEADER */}
+          <header className="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+                IAI
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="font-bold text-base text-slate-900 leading-tight">
+                    IAI Course Knowledge Graph Builder
+                  </h1>
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Acyclic DAG Verified
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500">
+                  Illinois Articulation Initiative • W3C SKOS • Bloom’s Taxonomy • OER Studio
+                </p>
+              </div>
+            </div>
+
+            {/* WORKSPACE TABS */}
+            <nav className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
+              {[
+                { id: "graph", label: "1. Knowledge Graph" },
+                { id: "auditor", label: "2. Syllabus Auditor" },
+                { id: "articulation", label: "3. Articulation Mapper" },
+                { id: "assessment", label: "4. Assessment Studio" }
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setActiveTab(t.id)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
+                    activeTab === t.id
+                      ? "bg-white text-indigo-700 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+
+            {/* RIGHT ACTIONS: BYOK API KEY & EXPORT */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => { setApiKeyDraft(apiKey); setShowApiModal(true); }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition ${
+                  apiKey
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                    : "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                }`}
+                title="Configure your free Google AI Studio Gemini API key"
+              >
+                <span className={`w-2 h-2 rounded-full ${apiKey ? "bg-emerald-500" : "bg-amber-500"}`} />
+                {apiKey ? "Gemini Live AI" : "API Key (Local Mode)"}
+              </button>
+
+              <button
+                onClick={() => setShowExportModal(true)}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition"
+              >
+                Export & Integrations
+              </button>
+            </div>
+          </header>
+
+          {/* MAIN WORKSPACE */}
+          <div className="flex flex-1 overflow-hidden">
+            {/* LEFT SIDEBAR: IAI COURSE INPUT */}
+            <aside className="w-80 bg-white border-r border-slate-200 flex flex-col shrink-0 overflow-y-auto p-4 gap-4">
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  IAI Descriptor Presets
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {Object.keys(IAI_PRESETS).map((k) => (
+                    <button
+                      key={k}
+                      onClick={() => handleSelectPreset(k)}
+                      className={`px-2 py-1.5 rounded-md text-xs font-semibold border text-center transition ${
+                        selectedPresetKey === k
+                          ? "bg-indigo-50 border-indigo-500 text-indigo-700"
+                          : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {k}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">IAI Code</label>
+                    <input
+                      value={courseCode}
+                      onChange={(e) => setCourseCode(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-indigo-500"
+                      placeholder="e.g., IAI M1 900-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Course Title</label>
+                    <input
+                      value={courseTitle}
+                      onChange={(e) => setCourseTitle(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-indigo-500"
+                      placeholder="e.g., Calculus I"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Paste IAI Course Description
+                  </label>
+                  <textarea
+                    rows={7}
+                    value={courseDescription}
+                    onChange={(e) => setCourseDescription(e.target.value)}
+                    className="w-full p-2.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-indigo-500 leading-relaxed"
+                    placeholder="Paste official iTransfer / IAI course description text here..."
+                  />
+                </div>
+
+                <button
+                  onClick={handleGenerateGraph}
+                  disabled={isGenerating}
+                  className="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm transition"
+                >
+                  {isGenerating ? "Building Acyclic Graph..." : "Generate Knowledge Graph"}
+                </button>
+
+                {statusBanner && (
+                  <div className="p-2 rounded-md bg-slate-100 border border-slate-200 text-[11px] text-slate-700">
+                    {statusBanner}
+                  </div>
+                )}
+              </div>
+
+              {/* GRAPH METRICS */}
+              <div className="border-t border-slate-200 pt-3 mt-auto">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                  Graph Topology Summary
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="bg-slate-50 border border-slate-200 rounded-md p-2">
+                    <div className="text-base font-bold text-indigo-700">{graph.nodes.length}</div>
+                    <div className="text-[10px] text-slate-500">Concepts</div>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-md p-2">
+                    <div className="text-base font-bold text-emerald-700">{graph.edges.length}</div>
+                    <div className="text-[10px] text-slate-500">Prereq Links</div>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-md p-2">
+                    <div className="text-base font-bold text-amber-700">
+                      {Math.max(1, ...graph.nodes.map((n) => (n.rank || 0) + 1))}
+                    </div>
+                    <div className="text-[10px] text-slate-500">Depth Tiers</div>
+                  </div>
+                </div>
+              </div>
+            </aside>
+
+            {/* CENTER PANEL BY ACTIVE TAB */}
+            {activeTab === "graph" && (
+              <main className="flex-1 flex flex-col relative bg-slate-100 overflow-hidden">
+                {/* CANVAS TOOLBAR */}
+                <div className="bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2 flex items-center justify-between gap-3 z-10">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="Filter concepts..."
+                      className="px-2.5 py-1 text-xs border border-slate-300 rounded-md w-44 focus:outline-none focus:border-indigo-500"
+                    />
+                    <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
+                      <button
+                        onClick={() => setColorMode("module")}
+                        className={`px-2 py-1 rounded text-[11px] font-semibold ${
+                          colorMode === "module" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600"
+                        }`}
+                      >
+                        By Module
+                      </button>
+                      <button
+                        onClick={() => setColorMode("bloom")}
+                        className={`px-2 py-1 rounded text-[11px] font-semibold ${
+                          colorMode === "bloom" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600"
+                        }`}
+                      >
+                        By Bloom’s
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => setShowAddNodeModal(true)}
+                      className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                    >
+                      + Add Concept
+                    </button>
+                    <button
+                      onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.1).toFixed(2)))}
+                      className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-50"
+                    >
+                      -
+                    </button>
+                    <span className="text-xs font-medium w-11 text-center">{Math.round(zoom * 100)}%</span>
+                    <button
+                      onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.1).toFixed(2)))}
+                      className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-50"
+                    >
+                      +
+                    </button>
+                    <button
+                      onClick={() => { setZoom(0.88); setPan({ x: 10, y: 10 }); }}
+                      className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-medium hover:bg-slate-50"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                {/* INTERACTIVE SVG GRAPH CANVAS */}
+                <div
+                  className="flex-1 overflow-auto cursor-grab active:cursor-grabbing relative"
+                  onMouseDown={(e) => {
+                    if (e.target.tagName === "svg" || e.target.tagName === "DIV") {
+                      setIsDragging(true);
+                      setDragStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+                    }
+                  }}
+                  onMouseMove={(e) => {
+                    if (isDragging) setPan({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
+                  }}
+                  onMouseUp={() => setIsDragging(false)}
+                  onMouseLeave={() => setIsDragging(false)}
+                >
+                  <div
+                    style={{
+                      transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                      transformOrigin: "0 0",
+                      width: svgDimensions.width,
+                      height: svgDimensions.height
+                    }}
+                  >
+                    <svg width={svgDimensions.width} height={svgDimensions.height} className="select-none">
+                      <defs>
+                        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                          <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+                        </marker>
+                        <marker id="arrow-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                          <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f46e5" />
+                        </marker>
+                      </defs>
+
+                      {/* EDGES */}
+                      {graph.edges.map((e, i) => {
+                        const src = graph.nodes.find((n) => n.id === e.source);
+                        const tgt = graph.nodes.find((n) => n.id === e.target);
+                        if (!src || !tgt) return null;
+                        const x1 = src.x + 210;
+                        const y1 = src.y + 42;
+                        const x2 = tgt.x;
+                        const y2 = tgt.y + 42;
+                        const cx = (x1 + x2) / 2;
+                        const isHighlighted = lineageSet.has(src.id) && lineageSet.has(tgt.id);
+                        return (
+                          <path
+                            key={i}
+                            d={`M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`}
+                            fill="none"
+                            stroke={isHighlighted ? "#4f46e5" : "#cbd5e1"}
+                            strokeWidth={isHighlighted ? 2.5 : 1.75}
+                            markerEnd={isHighlighted ? "url(#arrow-active)" : "url(#arrow)"}
+                          />
+                        );
+                      })}
+
+                      {/* NODES */}
+                      {graph.nodes.map((n) => {
+                        const isSelected = selectedNode?.id === n.id;
+                        const inLineage = lineageSet.has(n.id);
+                        const matchesSearch = !searchTerm || n.label.toLowerCase().includes(searchTerm.toLowerCase());
+                        const palette =
+                          colorMode === "bloom"
+                            ? BLOOM_COLORS[n.bloom] || BLOOM_COLORS.Understand
+                            : moduleColorMap[n.module] || MODULE_PALETTE[0];
+
+                        return (
+                          <g
+                            key={n.id}
+                            transform={`translate(${n.x}, ${n.y})`}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              setSelectedNodeId(n.id);
+                              setIsEditingNode(false);
+                            }}
+                            style={{ cursor: "pointer", opacity: matchesSearch ? (inLineage ? 1 : 0.45) : 0.2 }}
+                          >
+                            <rect
+                              width="210"
+                              height="84"
+                              rx="10"
+                              fill={palette.bg}
+                              stroke={isSelected ? "#4f46e5" : palette.border}
+                              strokeWidth={isSelected ? 3 : 1.75}
+                            />
+                            <text x="12" y="21" fontSize="10" fontWeight="700" fill={palette.text}>
+                              {n.module.toUpperCase()} • {n.bloom}
+                            </text>
+                            <foreignObject x="12" y="27" width="186" height="50">
+                              <div
+                                xmlns="http://www.w3.org/1999/xhtml"
+                                style={{
+                                  fontSize: "12.5px",
+                                  fontWeight: "700",
+                                  color: "#0f172a",
+                                  lineHeight: "1.25",
+                                  overflow: "hidden"
+                                }}
+                              >
+                                {n.label}
+                              </div>
+                            </foreignObject>
+                          </g>
+                        );
+                      })}
+                    </svg>
+                  </div>
+                </div>
+              </main>
+            )}
+
+            {/* TAB 2: SYLLABUS PREREQUISITE AUDITOR */}
+            {activeTab === "auditor" && (
+              <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
+                <div className="max-w-4xl mx-auto space-y-5">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                    <h2 className="text-lg font-bold text-slate-900">Syllabus Prerequisite & Sequence Auditor (CI/CD Check)</h2>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Paste your weekly course schedule or OER textbook table of contents below to verify that no topic is taught before its required IAI prerequisites.
+                    </p>
+                    <textarea
+                      rows={6}
+                      value={syllabusText}
+                      onChange={(e) => setSyllabusText(e.target.value)}
+                      className="w-full mt-3 p-3 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500"
+                    />
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        onClick={handleRunSyllabusAudit}
+                        disabled={isAuditing}
+                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+                      >
+                        {isAuditing ? "Auditing Sequence..." : "Run Topological Audit"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {auditResult && (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-3 gap-4">
+                        <div className="bg-white border border-slate-200 rounded-xl p-4">
+                          <div className="text-xs font-semibold text-slate-500">IAI Outcome Coverage</div>
+                          <div className="text-2xl font-bold text-indigo-700 mt-1">{auditResult.coveragePct}%</div>
+                        </div>
+                        <div className="bg-white border border-slate-200 rounded-xl p-4">
+                          <div className="text-xs font-semibold text-slate-500">Prerequisite Violations</div>
+                          <div className={`text-2xl font-bold mt-1 ${auditResult.violations.length ? "text-rose-600" : "text-emerald-600"}`}>
+                            {auditResult.violations.length}
+                          </div>
+                        </div>
+                        <div className="bg-white border border-slate-200 rounded-xl p-4">
+                          <div className="text-xs font-semibold text-slate-500">Unmapped IAI Nodes</div>
+                          <div className="text-2xl font-bold text-amber-600 mt-1">{auditResult.missingNodes.length}</div>
+                        </div>
+                      </div>
+
+                      {auditResult.violations.length > 0 && (
+                        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4">
+                          <h3 className="text-sm font-bold text-rose-900 mb-2">Forward-Reference Prerequisite Violations Detected</h3>
+                          <ul className="space-y-1.5 text-xs text-rose-800">
+                            {auditResult.violations.map((v, i) => (
+                              <li key={i}>
+                                • <strong>{v.targetLabel}</strong> is scheduled in <strong>Week {v.targetWeek}</strong>, before its prerequisite <strong>{v.prereqLabel}</strong> (Week {v.prereqWeek}).
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {auditResult.missingNodes.length > 0 && (
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                          <h3 className="text-sm font-bold text-amber-900 mb-2">Missing Statewide IAI Outcomes</h3>
+                          <div className="flex flex-wrap gap-1.5">
+                            {auditResult.missingNodes.map((n) => (
+                              <span key={n.id} className="px-2.5 py-1 rounded-full bg-white border border-amber-300 text-xs font-medium text-amber-900">
+                                {n.label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </main>
+            )}
+
+            {/* TAB 3: CROSS-COURSE ARTICULATION MAPPER */}
+            {activeTab === "articulation" && (
+              <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
+                <div className="max-w-4xl mx-auto space-y-5">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                    <h2 className="text-lg font-bold text-slate-900">Cross-Course Articulation & Transfer Mapper</h2>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Compare your active graph (<strong>{courseCode}: {courseTitle}</strong>) against a receiving transfer course or next course in sequence.
+                    </p>
+                    <div className="grid grid-cols-2 gap-3 mt-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Target Course Code</label>
+                        <input
+                          value={targetCourseCode}
+                          onChange={(e) => setTargetCourseCode(e.target.value)}
+                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Target Course Title</label>
+                        <input
+                          value={targetCourseTitle}
+                          onChange={(e) => setTargetCourseTitle(e.target.value)}
+                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-3">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Target Course Description</label>
+                      <textarea
+                        rows={4}
+                        value={targetCourseDesc}
+                        onChange={(e) => setTargetCourseDesc(e.target.value)}
+                        className="w-full p-2.5 text-xs border border-slate-300 rounded-md"
+                      />
+                    </div>
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        onClick={handleRunArticulation}
+                        disabled={isMappingArticulation}
+                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+                      >
+                        Analyze Transfer Handoff
+                      </button>
+                    </div>
+                  </div>
+
+                  {articulationResult && (
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm">
+                      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                        <div>
+                          <div className="text-xs text-slate-500 font-semibold">ARTICULATION BRIDGE</div>
+                          <div className="text-base font-bold text-slate-900">
+                            {articulationResult.sourceCode} → {articulationResult.targetCode} ({articulationResult.targetTitle})
+                          </div>
+                        </div>
+                        <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                          Readiness Score: {articulationResult.bridgeReadiness}%
+                        </div>
+                      </div>
+
+                      <div>
+                        <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Capstone Exit Competencies Feeding Next Course</h4>
+                        <div className="flex flex-wrap gap-2">
+                          {articulationResult.exitNodes.map((n) => (
+                            <span key={n.id} className="px-3 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-800">
+                              {n.label} ({n.bloom})
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Transfer Panel Recommendations</h4>
+                        <ul className="space-y-1.5 text-xs text-slate-700">
+                          {articulationResult.recommendations.map((r, idx) => (
+                            <li key={idx}>• {r}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </main>
+            )}
+
+            {/* TAB 4: GRAPH-AWARE ASSESSMENT STUDIO */}
+            {activeTab === "assessment" && (
+              <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
+                <div className="max-w-4xl mx-auto space-y-5">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                    <div>
+                      <h2 className="text-lg font-bold text-slate-900">Graph-Aware Assessment Studio</h2>
+                      <p className="text-xs text-slate-600">
+                        Generate diagnostic prerequisite-tracing quizzes, multi-node synthesis tasks, and IAI panel rigor rubrics anchored to your learning graph.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Target Concept Node</label>
+                        <select
+                          value={assessTargetId}
+                          onChange={(e) => setAssessTargetId(e.target.value)}
+                          className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white"
+                        >
+                          {graph.nodes.map((n) => (
+                            <option key={n.id} value={n.id}>
+                              {n.label} ({n.bloom})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Assessment Strategy</label>
+                        <select
+                          value={assessMode}
+                          onChange={(e) => setAssessMode(e.target.value)}
+                          className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white"
+                        >
+                          <option value="diagnostic">Diagnostic Root-Cause Quiz (Traces Prerequisites)</option>
+                          <option value="synthesis">Multi-Node Bridge Synthesis Case Study</option>
+                          <option value="rigor">IAI Panel Bloom-Calibrated Rigor Audit</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        onClick={handleGenerateAssessment}
+                        disabled={isGeneratingAssess}
+                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+                      >
+                        {isGeneratingAssess ? "Generating Assessment..." : "Generate Graph-Aware Assessment"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {generatedAssessment && (
+                    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-5">
+                      <div className="border-b border-slate-200 pb-3">
+                        <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                          Target Bloom: {generatedAssessment.bloomLevel}
+                        </span>
+                        <h3 className="text-base font-bold text-slate-900 mt-1.5">{generatedAssessment.title}</h3>
+                        <p className="text-xs text-slate-600 mt-1">{generatedAssessment.panelJustification}</p>
+                      </div>
+
+                      {/* INTERACTIVE STUDENT PREVIEW */}
+                      <div className="space-y-4">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                          Interactive Diagnostic Preview (Click an option to test root-cause tracing)
+                        </h4>
+                        {generatedAssessment.questions.map((q, qIdx) => {
+                          const chosenId = studentAnswers[q.id];
+                          const chosenOpt = q.options.find((o) => o.id === chosenId);
+                          return (
+                            <div key={q.id} className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
+                              <div className="text-xs font-bold text-slate-900">
+                                Q{qIdx + 1}. {q.stem}
+                              </div>
+                              <div className="space-y-1.5">
+                                {q.options.map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    onClick={() => {
+                                      setStudentAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
+                                      if (!opt.isCorrect && opt.remediateNodeId) {
+                                        const remNode = graph.nodes.find((n) => n.id === opt.remediateNodeId);
+                                        setRemediationNode(remNode || null);
+                                      } else {
+                                        setRemediationNode(null);
+                                      }
+                                    }}
+                                    className={`w-full text-left p-2.5 rounded-md border text-xs transition ${
+                                      chosenId === opt.id
+                                        ? opt.isCorrect
+                                          ? "bg-emerald-50 border-emerald-500 text-emerald-900 font-semibold"
+                                          : "bg-rose-50 border-rose-500 text-rose-900 font-semibold"
+                                        : "bg-white border-slate-200 hover:bg-slate-100"
+                                    }`}
+                                  >
+                                    <span className="font-bold uppercase mr-2">{opt.id}.</span>
+                                    {opt.text}
+                                  </button>
+                                ))}
+                              </div>
+                              {chosenOpt && (
+                                <div className={`text-xs p-2.5 rounded ${chosenOpt.isCorrect ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+                                  <strong>Graph Diagnosis:</strong> {chosenOpt.diagnosis}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {remediationNode && (
+                        <div className="p-4 rounded-lg bg-indigo-50 border border-indigo-200">
+                          <div className="text-xs font-bold text-indigo-900">
+                            Root-Cause Remediation Triggered → {remediationNode.label}
+                          </div>
+                          <p className="text-xs text-indigo-800 mt-1">{remediationNode.description}</p>
+                        </div>
+                      )}
+
+                      {/* MULTI-NODE SYNTHESIS & RUBRIC */}
+                      <div className="border-t border-slate-200 pt-4 space-y-3">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Multi-Node Synthesis Prompt</h4>
+                        <p className="text-xs text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                          {generatedAssessment.synthesisPrompt}
+                        </p>
+
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 pt-2">IAI Calibration Rubric</h4>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-xs border border-slate-200 rounded-lg">
+                            <thead className="bg-slate-100 text-left">
+                              <tr>
+                                <th className="p-2 border-b">Criterion</th>
+                                <th className="p-2 border-b">Exemplary (Transfer Ready)</th>
+                                <th className="p-2 border-b">Developing</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {generatedAssessment.rubric.map((r, i) => (
+                                <tr key={i} className="border-b">
+                                  <td className="p-2 font-semibold">{r.criterion}</td>
+                                  <td className="p-2 text-emerald-800">{r.exemplary}</td>
+                                  <td className="p-2 text-slate-600">{r.developing}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </main>
+            )}
+
+            {/* RIGHT SIDEBAR: NODE INSPECTOR & OER STUDIO */}
+            {selectedNode && (
+              <aside className="w-96 bg-white border-l border-slate-200 flex flex-col shrink-0 overflow-hidden">
+                <div className="flex border-b border-slate-200 bg-slate-50">
+                  <button
+                    onClick={() => setInspectorSubTab("details")}
+                    className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition ${
+                      inspectorSubTab === "details"
+                        ? "border-indigo-600 text-indigo-700 bg-white"
+                        : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    Concept Inspector
+                  </button>
+                  <button
+                    onClick={() => setInspectorSubTab("oer")}
+                    className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition ${
+                      inspectorSubTab === "oer"
+                        ? "border-indigo-600 text-indigo-700 bg-white"
+                        : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    OER & Micro-Sim Studio
+                  </button>
+                </div>
+
+                {inspectorSubTab === "details" ? (
+                  <div className="p-4 overflow-y-auto space-y-4 flex-1">
+                    {!isEditingNode ? (
+                      <>
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                              {selectedNode.module}
+                            </span>
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800">
+                              Bloom: {selectedNode.bloom}
+                            </span>
+                          </div>
+                          <h2 className="text-base font-bold text-slate-900 mt-2">{selectedNode.label}</h2>
+                          <div className="text-[11px] font-mono text-slate-400 mt-0.5">{selectedNode.skosUri}</div>
+                        </div>
+
+                        <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
+                          {selectedNode.description}
+                        </p>
+
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => { setEditDraft({ ...selectedNode }); setIsEditingNode(true); }}
+                            className="flex-1 py-1.5 px-3 rounded-md border border-slate-300 text-xs font-semibold hover:bg-slate-50"
+                          >
+                            Edit Concept
+                          </button>
+                          <button
+                            onClick={handleDeleteSelectedNode}
+                            className="py-1.5 px-3 rounded-md border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50"
+                          >
+                            Delete
+                          </button>
+                        </div>
+
+                        {/* PREREQUISITES (UPSTREAM) */}
+                        <div className="border-t border-slate-200 pt-3">
+                          <div className="text-[11px] font-bold uppercase text-slate-500 mb-1.5">
+                            Incoming Prerequisites
+                          </div>
+                          <div className="space-y-1">
+                            {graph.edges
+                              .filter((e) => e.target === selectedNode.id)
+                              .map((e) => {
+                                const src = graph.nodes.find((n) => n.id === e.source);
+                                if (!src) return null;
+                                return (
+                                  <div key={e.source} className="flex items-center justify-between px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 text-xs">
+                                    <button
+                                      onClick={() => setSelectedNodeId(src.id)}
+                                      className="font-medium text-indigo-700 hover:underline text-left"
+                                    >
+                                      ← {src.label}
+                                    </button>
+                                    <button
+                                      onClick={() => handleRemoveEdge(src.id, selectedNode.id)}
+                                      className="text-slate-400 hover:text-rose-600 font-bold ml-2"
+                                      title="Remove prerequisite edge"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                          </div>
+
+                          <div className="flex gap-1.5 mt-2">
+                            <select
+                              value={newPrereqId}
+                              onChange={(e) => setNewPrereqId(e.target.value)}
+                              className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                            >
+                              <option value="">Add prerequisite node...</option>
+                              {graph.nodes
+                                .filter((n) => n.id !== selectedNode.id)
+                                .map((n) => (
+                                  <option key={n.id} value={n.id}>
+                                    {n.label}
+                                  </option>
+                                ))}
+                            </select>
+                            <button
+                              onClick={handleAddPrerequisiteEdge}
+                              className="px-2.5 py-1 rounded bg-slate-800 text-white text-xs font-semibold"
+                            >
+                              Link
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* UNLOCKS (DOWNSTREAM) */}
+                        <div className="border-t border-slate-200 pt-3">
+                          <div className="text-[11px] font-bold uppercase text-slate-500 mb-1.5">
+                            Unlocks Downstream Concepts
+                          </div>
+                          <div className="space-y-1">
+                            {graph.edges
+                              .filter((e) => e.source === selectedNode.id)
+                              .map((e) => {
+                                const tgt = graph.nodes.find((n) => n.id === e.target);
+                                if (!tgt) return null;
+                                return (
+                                  <button
+                                    key={e.target}
+                                    onClick={() => setSelectedNodeId(tgt.id)}
+                                    className="w-full text-left px-2.5 py-1.5 rounded bg-emerald-50/60 border border-emerald-200 text-xs font-medium text-emerald-900 hover:bg-emerald-50"
+                                  >
+                                    → {tgt.label}
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      /* INLINE EDIT FORM */
+                      <div className="space-y-3">
+                        <h3 className="text-sm font-bold">Edit Concept Node</h3>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Concept Label</label>
+                          <input
+                            value={editDraft.label}
+                            onChange={(e) => setEditDraft({ ...editDraft, label: e.target.value })}
+                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-xs font-semibold mb-1">Module</label>
+                            <input
+                              value={editDraft.module}
+                              onChange={(e) => setEditDraft({ ...editDraft, module: e.target.value })}
+                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold mb-1">Bloom Level</label>
+                            <select
+                              value={editDraft.bloom}
+                              onChange={(e) => setEditDraft({ ...editDraft, bloom: e.target.value })}
+                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                            >
+                              {Object.keys(BLOOM_COLORS).map((b) => (
+                                <option key={b} value={b}>{b}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Learning Outcome Description</label>
+                          <textarea
+                            rows={4}
+                            value={editDraft.description}
+                            onChange={(e) => setEditDraft({ ...editDraft, description: e.target.value })}
+                            className="w-full p-2 text-xs border border-slate-300 rounded"
+                          />
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={handleSaveNodeEdit}
+                            className="flex-1 py-1.5 rounded bg-indigo-600 text-white text-xs font-semibold"
+                          >
+                            Save Changes
+                          </button>
+                          <button
+                            onClick={() => setIsEditingNode(false)}
+                            className="py-1.5 px-3 rounded border border-slate-300 text-xs font-semibold"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  /* OER & MICRO-SIMULATION STUDIO */
+                  <div className="p-4 overflow-y-auto space-y-3 flex-1">
+                    <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3">
+                      <div className="text-[11px] font-bold uppercase text-indigo-700">Suggested OER Activity</div>
+                      <p className="text-xs text-indigo-950 mt-1">{selectedNode.oerIdea}</p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase text-slate-500">Search Open Repositories</div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <a
+                          href={`https://libretexts.org/search?q=${encodeURIComponent(selectedNode.label)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                        >
+                          LibreTexts ↗
+                        </a>
+                        <a
+                          href={`https://openstax.org/subjects`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                        >
+                          OpenStax ↗
+                        </a>
+                        <a
+                          href={`https://phet.colorado.edu/en/simulations/filter?type=html`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                        >
+                          PhET Sims ↗
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2">
+                      <span className="text-xs font-bold text-slate-800">Standalone HTML Micro-Sim</span>
+                      <button
+                        onClick={handleGenerateCustomSim}
+                        disabled={isGeneratingSim}
+                        className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold"
+                      >
+                        {isGeneratingSim ? "Building..." : "Regenerate Sim"}
+                      </button>
+                    </div>
+
+                    <iframe
+                      title="OER Micro Simulation"
+                      sandbox="allow-scripts"
+                      srcDoc={simHtml}
+                      className="w-full h-72 border border-slate-300 rounded-lg bg-white"
+                    />
+
+                    <button
+                      onClick={() => {
+                        const blob = new Blob([simHtml], { type: "text/html" });
+                        const a = document.createElement("a");
+                        a.href = URL.createObjectURL(blob);
+                        a.download = `${selectedNode.id}-micro-sim.html`;
+                        a.click();
+                      }}
+                      className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold"
+                    >
+                      Download Standalone HTML for Canvas / Google Sites
+                    </button>
+                  </div>
+                )}
+              </aside>
+            )}
+          </div>
+
+          {/* BYOK GEMINI API KEY MODAL */}
+          {showApiModal && (
+            <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+              <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+                <h3 className="text-base font-bold text-slate-900">Configure Free Gemini API Key (BYOK)</h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Your key is stored <strong>only in your own browser’s localStorage</strong> and is never uploaded to GitHub. Get a free key from{" "}
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-indigo-600 underline font-semibold">
+                    Google AI Studio
+                  </a>.
+                </p>
+                <input
+                  type="password"
+                  value={apiKeyDraft}
+                  onChange={(e) => setApiKeyDraft(e.target.value)}
+                  placeholder="AIzaSy..."
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
+                />
+                <div className="flex justify-end gap-2">
+                  {apiKey && (
+                    <button
+                      onClick={() => {
+                        localStorage.removeItem("iai_gemini_api_key");
+                        setApiKey("");
+                        setApiKeyDraft("");
+                        setShowApiModal(false);
+                      }}
+                      className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-semibold mr-auto"
+                    >
+                      Clear Key
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setShowApiModal(false)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => {
+                      const trimmed = apiKeyDraft.trim();
+                      if (trimmed) localStorage.setItem("iai_gemini_api_key", trimmed);
+                      else localStorage.removeItem("iai_gemini_api_key");
+                      setApiKey(trimmed);
+                      setShowApiModal(false);
+                    }}
+                    className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold"
+                  >
+                    Save Key
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ADD CONCEPT NODE MODAL */}
+          {showAddNodeModal && (
+            <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+              <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-3">
+                <h3 className="text-base font-bold">Add New Concept Node</h3>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Concept Name</label>
+                  <input
+                    value={newNodeForm.label}
+                    onChange={(e) => setNewNodeForm({ ...newNodeForm, label: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded"
+                    placeholder="e.g., L'Hopital's Rule"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Module</label>
+                    <input
+                      value={newNodeForm.module}
+                      onChange={(e) => setNewNodeForm({ ...newNodeForm, module: e.target.value })}
+                      className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">Bloom Level</label>
+                    <select
+                      value={newNodeForm.bloom}
+                      onChange={(e) => setNewNodeForm({ ...newNodeForm, bloom: e.target.value })}
+                      className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                    >
+                      {Object.keys(BLOOM_COLORS).map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Prerequisite Node (Optional)</label>
+                  <select
+                    value={newNodeForm.prereqId}
+                    onChange={(e) => setNewNodeForm({ ...newNodeForm, prereqId: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                  >
+                    <option value="">None (Root Concept)</option>
+                    {graph.nodes.map((n) => (
+                      <option key={n.id} value={n.id}>{n.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Learning Outcome Description</label>
+                  <textarea
+                    rows={3}
+                    value={newNodeForm.description}
+                    onChange={(e) => setNewNodeForm({ ...newNodeForm, description: e.target.value })}
+                    className="w-full p-2 text-xs border border-slate-300 rounded"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    onClick={() => setShowAddNodeModal(false)}
+                    className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleAddNewNode}
+                    className="px-4 py-1.5 rounded bg-emerald-600 text-white text-xs font-semibold"
+                  >
+                    Add to Graph
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* EXPORT & INTEGRATIONS MODAL */}
+          {showExportModal && (
+            <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+              <div className="bg-white rounded-xl max-w-3xl w-full p-5 shadow-xl flex flex-col max-h-[85vh]">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Export & Open Standards Integrations</h3>
+                    <p className="text-xs text-slate-500">Download or copy standards-compliant representations for GitHub, Canvas, or AI Agents.</p>
+                  </div>
+                  <button onClick={() => setShowExportModal(false)} className="text-slate-400 hover:text-slate-700 font-bold text-lg">
+                    ×
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 py-3 border-b border-slate-200">
+                  {[
+                    { id: "skos", label: "W3C SKOS (JSON-LD)" },
+                    { id: "mermaid", label: "Mermaid.js Diagram" },
+                    { id: "skill", label: "AI Agent SKILL.md" },
+                    { id: "imscc", label: "Canvas IMSCC XML" },
+                    { id: "xapi", label: "xAPI / LRS Manifest" },
+                    { id: "json", label: "Standard Graph JSON" }
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => { setExportTab(tab.id); setCopiedExport(false); }}
+                      className={`px-3 py-1.5 rounded-md text-xs font-semibold border ${
+                        exportTab === tab.id
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <pre className="flex-1 overflow-auto bg-slate-900 text-slate-100 p-4 rounded-lg text-xs font-mono my-3 leading-relaxed">
+                  {exportContent}
+                </pre>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(exportContent);
+                      setCopiedExport(true);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+                  >
+                    {copiedExport ? "Copied to Clipboard!" : "Copy Code"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
