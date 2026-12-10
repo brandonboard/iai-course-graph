@@ -705,42 +705,44 @@
         return set;
       }, [selectedNode, graph.edges]);
 
-      // --- GEMINI HELPER (USES ACTIVE 2026 MODELS WITH AUTOMATIC FALLBACK) ---
+      // --- GEMINI HELPER (ACTIVE 2026 MODELS + FULL ERROR REPORTING) ---
       async function callGeminiJson(prompt) {
         const cleanKey = (apiKey || "").trim();
         if (!cleanKey) return null;
 
-       const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3-flash-preview"];
-let errors = [];
+        const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3-flash-preview"];
+        const errors = [];
 
-for (const model of models) {
-  const url =
-    "https://generativelanguage.googleapis.com/v1beta/models/" +
-    model +
-    ":generateContent?key=" +
-    encodeURIComponent(cleanKey);
+        for (const model of models) {
+          const url =
+            "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
+            model +
+            ":generateContent?key=" +
+            encodeURIComponent(cleanKey);
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: "application/json" }
-    })
-  });
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: "application/json" }
+            })
+          });
 
-  if (res.ok) {
-    const data = await res.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    return rawText ? JSON.parse(rawText) : null;
-  }
+          if (res.ok) {
+            const data = await res.json();
+            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) throw new Error(model + ": Empty response payload");
+            return { data: JSON.parse(rawText), modelUsed: model };
+          }
 
-  const errBody = await res.json().catch(() => ({}));
-  errors.push(model + ": " + (errBody?.error?.message || "HTTP " + res.status));
-  if (res.status === 400 || res.status === 403) break;
-}
+          const errBody = await res.json().catch(() => ({}));
+          errors.push(model + ": " + (errBody?.error?.message || "HTTP " + res.status));
+          if (res.status === 400 || res.status === 403) break;
+        }
 
-throw new Error(errors.join(" | "));
+        throw new Error(errors.join(" | "));
+      }
 
       // --- API KEY SAVE & WELCOME HANDLERS ---
       const handleSaveApiKey = (rawVal) => {
@@ -758,7 +760,7 @@ throw new Error(errors.join(" | "));
         setShowApiModal(false);
         setShowWelcomeModal(false);
         if (trimmed) {
-          setStatusBanner("Gemini Live AI connected! Paste any course description and click Generate Knowledge Graph.");
+          setStatusBanner("Gemini API key saved! Paste any course description and click Generate Knowledge Graph.");
         }
       };
 
@@ -793,7 +795,8 @@ throw new Error(errors.join(" | "));
               "Course Title: " + courseTitle + "\n" +
               "Description: " + courseDescription + "\n" +
               'Return JSON with { "nodes": [{ "id": "c1", "label": "...", "module": "...", "bloom": "Understand|Apply|Analyze|Evaluate|Create", "description": "...", "oerIdea": "..." }], "edges": [{ "source": "c1", "target": "c2", "label": "prerequisite" }] }.';
-            const parsed = await callGeminiJson(prompt);
+            const result = await callGeminiJson(prompt);
+            const parsed = result?.data;
             if (parsed?.nodes?.length) {
               const slug = (courseCode || "IAI").replace(/\s+/g, "-");
               const enriched = parsed.nodes.map((n, idx) => ({
@@ -804,7 +807,7 @@ throw new Error(errors.join(" | "));
               const laidOut = computeAcyclicLayout(enriched, parsed.edges || []);
               setGraph(laidOut);
               setSelectedNodeId(laidOut.nodes[0]?.id || "");
-              setStatusBanner("Generated acyclic knowledge graph via Gemini Live AI.");
+              setStatusBanner("Generated acyclic knowledge graph via Gemini Live AI (" + result.modelUsed + ").");
               setIsGenerating(false);
               return;
             }
@@ -812,12 +815,12 @@ throw new Error(errors.join(" | "));
           const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription);
           setGraph(localGraph);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
-          setStatusBanner(apiKey ? "Fallback parser used." : "Generated acyclic graph using built-in local parser (add a free personal Gemini API key for deep semantic extraction).");
+          setStatusBanner(apiKey ? "Fallback parser used." : "Generated acyclic graph using built-in local parser (add a free personal @gmail.com Gemini API key for deep semantic extraction).");
         } catch (err) {
           const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription);
           setGraph(localGraph);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
-          setStatusBanner("Switched to local parser (" + err.message + ").");
+          setStatusBanner("Switched to local parser — " + err.message);
         } finally {
           setIsGenerating(false);
         }
@@ -886,8 +889,8 @@ throw new Error(errors.join(" | "));
               selectedNode.label + '" in ' + courseCode + " (" + courseTitle + "). Concept description: " + selectedNode.description +
               ". Suggested activity: " + selectedNode.oerIdea + '. Include interactive sliders/controls, live visual feedback, and a quick self-check question. Return JSON: { "html": "<!DOCTYPE html>..." }';
             const res = await callGeminiJson(prompt);
-            if (res?.html) {
-              setSimHtml(res.html);
+            if (res?.data?.html) {
+              setSimHtml(res.data.html);
               setIsGeneratingSim(false);
               return;
             }
@@ -998,8 +1001,8 @@ throw new Error(errors.join(" | "));
               '", "panelJustification": "...", "questions": [{ "id": "q1", "stem": "...", "options": [{ "id": "a", "text": "...", "isCorrect": true, "diagnosis": "...", "remediateNodeId": "' +
               defaultRem + '" }] }], "synthesisPrompt": "...", "rubric": [{ "criterion": "...", "exemplary": "...", "developing": "..." }] }';
             const res = await callGeminiJson(prompt);
-            if (res?.questions?.length) {
-              setGeneratedAssessment(res);
+            if (res?.data?.questions?.length) {
+              setGeneratedAssessment(res.data);
               setIsGeneratingAssess(false);
               return;
             }
@@ -1195,7 +1198,7 @@ throw new Error(errors.join(" | "));
                 </button>
 
                 {statusBanner && (
-                  <div className="p-2 rounded-md bg-slate-100 border border-slate-200 text-[11px] text-slate-700">
+                  <div className="p-2.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] text-slate-700 break-words leading-relaxed">
                     {statusBanner}
                   </div>
                 )}
