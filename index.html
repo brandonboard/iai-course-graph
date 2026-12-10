@@ -22,6 +22,11 @@
   <script type="text/babel">
     const { useState, useMemo, useEffect } = React;
 
+    // Construct https:// dynamically so copy-paste sanitizers never strip the protocol into a relative GitHub URL
+    const HTTPS = "https:" + "//";
+    const GEMINI_BASE_URL = HTTPS + "generativelanguage.googleapis.com/v1beta/models";
+    const AI_STUDIO_KEY_URL = HTTPS + "aistudio.google.com/apikey";
+
     const IAI_PRESETS = {
       "M1 900-1": {
         code: "IAI M1 900-1",
@@ -314,14 +319,14 @@
     }
 
     function generateSkosJsonLd(meta, graph) {
-      const baseUri = "[https://itransfer.org/skos/](https://itransfer.org/skos/)" + (meta.code || "iai-course").replace(/\s+/g, "-");
+      const baseUri = HTTPS + "itransfer.org/skos/" + (meta.code || "iai-course").replace(/\s+/g, "-");
       return JSON.stringify(
         {
           "@context": {
             skos: "[http://www.w3.org/2004/02/skos/core#](http://www.w3.org/2004/02/skos/core#)",
             dct: "[http://purl.org/dc/terms/](http://purl.org/dc/terms/)",
-            iai: "[https://itransfer.org/vocab/](https://itransfer.org/vocab/)",
-            bloom: "[https://purl.org/bloom/](https://purl.org/bloom/)"
+            iai: HTTPS + "itransfer.org/vocab/",
+            bloom: HTTPS + "purl.org/bloom/"
           },
           "@id": baseUri,
           "@type": "skos:ConceptScheme",
@@ -441,20 +446,20 @@
     function generateXapiManifest(meta, graph) {
       return JSON.stringify(
         {
-          profile: "[https://w3id.org/xapi/cmi5](https://w3id.org/xapi/cmi5)",
-          courseId: "[https://itransfer.org/courses/](https://itransfer.org/courses/)" + meta.code.replace(/\s+/g, "-"),
+          profile: HTTPS + "w3id.org/xapi/cmi5",
+          courseId: HTTPS + "itransfer.org/courses/" + meta.code.replace(/\s+/g, "-"),
           title: meta.code + ": " + meta.title,
           statementsTemplate: graph.nodes.map((n) => ({
             actor: { objectType: "Agent", mbox: "mailto:student@institution.edu" },
             verb: { id: "[http://adlnet.gov/expapi/verbs/mastered](http://adlnet.gov/expapi/verbs/mastered)", display: { "en-US": "mastered" } },
             object: {
-              id: "[https://itransfer.org/skos/](https://itransfer.org/skos/)" + meta.code.replace(/\s+/g, "-") + "/" + n.id,
+              id: HTTPS + "itransfer.org/skos/" + meta.code.replace(/\s+/g, "-") + "/" + n.id,
               definition: {
                 name: { "en-US": n.label },
                 description: { "en-US": n.description },
                 extensions: {
-                  "[https://purl.org/bloom/level](https://purl.org/bloom/level)": n.bloom,
-                  "[https://itransfer.org/vocab/module](https://itransfer.org/vocab/module)": n.module
+                  [HTTPS + "purl.org/bloom/level"]: n.bloom,
+                  [HTTPS + "itransfer.org/vocab/module"]: n.module
                 }
               }
             }
@@ -610,6 +615,7 @@
         }
       });
       const [apiKeyDraft, setApiKeyDraft] = useState(apiKey);
+      const [keyTestStatus, setKeyTestStatus] = useState({ state: "idle", message: "" });
       const [isGenerating, setIsGenerating] = useState(false);
       const [statusBanner, setStatusBanner] = useState("");
 
@@ -693,19 +699,42 @@
         return set;
       }, [selectedNode, graph.edges]);
 
-      async function callGeminiJson(prompt) {
-        const cleanKey = (apiKey || "").trim();
+      async function callGeminiJson(prompt, overrideKey) {
+        const rawKey = overrideKey !== undefined ? overrideKey : apiKey;
+        const cleanKey = (rawKey || "").replace(/[^A-Za-z0-9_\-]/g, "");
         if (!cleanKey) return null;
 
-        const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3-flash-preview"];
-        const errors = [];
+        let candidateModels = [];
+        try {
+          const listRes = await fetch(GEMINI_BASE_URL + "?key=" + cleanKey);
+          if (listRes.ok) {
+            const listData = await listRes.json();
+            candidateModels = (listData.models || [])
+              .filter(
+                (m) =>
+                  Array.isArray(m.supportedGenerationMethods) &&
+                  m.supportedGenerationMethods.includes("generateContent") &&
+                  /gemini/i.test(m.name) &&
+                  !/embedding|imagen|veo|tts|audio|robotics/i.test(m.name)
+              )
+              .map((m) => m.name.replace(/^models\//, ""));
+          }
+        } catch (e) {}
 
-        for (const model of models) {
-          const url =
-            "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
-            model +
-            ":generateContent?key=" +
-            encodeURIComponent(cleanKey);
+        const preferred = candidateModels.filter((n) => /flash/i.test(n));
+        const modelsToTry = Array.from(
+          new Set([
+            ...preferred,
+            ...candidateModels,
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-2.5-flash"
+          ])
+        ).slice(0, 4);
+
+        const errors = [];
+        for (const model of modelsToTry) {
+          const url = GEMINI_BASE_URL + "/" + encodeURIComponent(model) + ":generateContent?key=" + cleanKey;
 
           const res = await fetch(url, {
             method: "POST",
@@ -723,13 +752,39 @@
             return { data: JSON.parse(rawText), modelUsed: model };
           }
 
-          const errBody = await res.json().catch(() => ({}));
-          errors.push(model + ": " + (errBody?.error?.message || "HTTP " + res.status));
+          const rawErr = await res.text();
+          let msg = "HTTP " + res.status;
+          try {
+            const parsedErr = JSON.parse(rawErr);
+            if (parsedErr?.error?.message) msg += " (" + parsedErr.error.message + ")";
+          } catch (e) {
+            if (rawErr) msg += " (" + rawErr.slice(0, 100) + ")";
+          }
+          errors.push(model + ": " + msg);
           if (res.status === 400 || res.status === 403) break;
         }
 
         throw new Error(errors.join(" | "));
       }
+
+      const handleTestApiKey = async () => {
+        const trimmed = (apiKeyDraft || "").trim();
+        if (!trimmed) {
+          setKeyTestStatus({ state: "error", message: "Please paste an API key first." });
+          return;
+        }
+        setKeyTestStatus({ state: "testing", message: "Connecting to Google Gemini API..." });
+        try {
+          const res = await callGeminiJson('Return JSON: {"ok": true}', trimmed);
+          if (res?.data?.ok) {
+            setKeyTestStatus({ state: "ok", message: "Connected! Verified live with " + res.modelUsed + "." });
+          } else {
+            setKeyTestStatus({ state: "error", message: "Unexpected response from Gemini." });
+          }
+        } catch (err) {
+          setKeyTestStatus({ state: "error", message: err.message });
+        }
+      };
 
       const handleSaveApiKey = (rawVal) => {
         const trimmed = (rawVal || "").trim();
@@ -743,6 +798,7 @@
         } catch (e) {}
         setApiKey(trimmed);
         setApiKeyDraft(trimmed);
+        setKeyTestStatus({ state: "idle", message: "" });
         setShowApiModal(false);
         setShowWelcomeModal(false);
         if (trimmed) {
@@ -1031,7 +1087,7 @@
 
       return (
         <div className="flex flex-col h-screen bg-slate-50 text-slate-900 overflow-hidden">
-          <header className="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
+          <header className="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0 flex-wrap">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
                 IAI
@@ -1051,7 +1107,7 @@
               </div>
             </div>
 
-            <nav className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
+            <nav className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 overflow-x-auto">
               {[
                 { id: "graph", label: "1. Knowledge Graph" },
                 { id: "auditor", label: "2. Syllabus Auditor" },
@@ -1062,7 +1118,7 @@
                   key={t.id}
                   onClick={() => setActiveTab(t.id)}
                   className={
-                    "px-3 py-1.5 rounded-md text-xs font-semibold transition " +
+                    "px-3 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap " +
                     (activeTab === t.id
                       ? "bg-white text-indigo-700 shadow-sm"
                       : "text-slate-600 hover:text-slate-900")
@@ -1075,7 +1131,7 @@
 
             <div className="flex items-center gap-2">
               <button
-                onClick={() => { setApiKeyDraft(apiKey); setShowApiModal(true); }}
+                onClick={() => { setApiKeyDraft(apiKey); setKeyTestStatus({ state: "idle", message: "" }); setShowApiModal(true); }}
                 className={
                   "px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition " +
                   (apiKey
@@ -1162,7 +1218,7 @@
                       <strong>Offline Mode:</strong> Add a free Gemini API key from a <strong>personal @gmail.com</strong> account to unlock AI extraction.
                     </span>
                     <button
-                      onClick={() => { setApiKeyDraft(apiKey); setShowApiModal(true); }}
+                      onClick={() => { setApiKeyDraft(apiKey); setKeyTestStatus({ state: "idle", message: "" }); setShowApiModal(true); }}
                       className="shrink-0 px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold"
                     >
                       Add Key
@@ -1901,7 +1957,7 @@
                       <div className="text-[11px] font-bold uppercase text-slate-500">Search Open Repositories</div>
                       <div className="grid grid-cols-3 gap-1.5">
                         <a
-                          href={"[https://libretexts.org/search?q=](https://libretexts.org/search?q=)" + encodeURIComponent(selectedNode.label)}
+                          href={HTTPS + "libretexts.org/search?q=" + encodeURIComponent(selectedNode.label)}
                           target="_blank"
                           rel="noreferrer"
                           className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
@@ -1909,7 +1965,7 @@
                           LibreTexts ↗
                         </a>
                         <a
-                          href="[https://openstax.org/subjects](https://openstax.org/subjects)"
+                          href={HTTPS + "openstax.org/subjects"}
                           target="_blank"
                           rel="noreferrer"
                           className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
@@ -1917,7 +1973,7 @@
                           OpenStax ↗
                         </a>
                         <a
-                          href="[https://phet.colorado.edu/en/simulations/filter?type=html](https://phet.colorado.edu/en/simulations/filter?type=html)"
+                          href={HTTPS + "phet.colorado.edu/en/simulations/filter?type=html"}
                           target="_blank"
                           rel="noreferrer"
                           className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
@@ -1965,7 +2021,7 @@
 
           {(showWelcomeModal || showApiModal) && (
             <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+              <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
@@ -2015,7 +2071,7 @@
                       <div className="font-bold text-slate-900">Open Google AI Studio with a Personal Gmail</div>
                       <p className="mt-0.5 text-slate-600">If your browser is signed into your college account, open AI Studio in an Incognito/Private window and log in with your personal <code className="bg-slate-200 px-1 rounded">@gmail.com</code>.</p>
                       <a
-                        href="[https://aistudio.google.com/apikey](https://aistudio.google.com/apikey)"
+                        href={AI_STUDIO_KEY_URL}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 mt-1.5 px-3 py-1.5 rounded-md bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-50 font-semibold"
@@ -2040,14 +2096,38 @@
                       3
                     </span>
                     <div className="text-xs text-slate-700 flex-1">
-                      <div className="font-bold text-slate-900 mb-1.5">Paste Your Key Below</div>
-                      <input
-                        type="password"
-                        value={apiKeyDraft}
-                        onChange={(e) => setApiKeyDraft(e.target.value)}
-                        placeholder="Paste AIzaSy... key here"
-                        className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono bg-white focus:outline-none focus:border-indigo-500"
-                      />
+                      <div className="font-bold text-slate-900 mb-1.5">Paste & Test Your Key Below</div>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="password"
+                          value={apiKeyDraft}
+                          onChange={(e) => { setApiKeyDraft(e.target.value); setKeyTestStatus({ state: "idle", message: "" }); }}
+                          placeholder="Paste AIzaSy... key here"
+                          className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono bg-white focus:outline-none focus:border-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleTestApiKey}
+                          disabled={!apiKeyDraft.trim() || keyTestStatus.state === "testing"}
+                          className="px-3 py-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50 text-indigo-700 text-xs font-semibold shrink-0"
+                        >
+                          {keyTestStatus.state === "testing" ? "Testing..." : "Test Key"}
+                        </button>
+                      </div>
+                      {keyTestStatus.message && (
+                        <div
+                          className={
+                            "mt-2 p-2 rounded-md text-[11px] break-words " +
+                            (keyTestStatus.state === "ok"
+                              ? "bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold"
+                              : keyTestStatus.state === "error"
+                              ? "bg-rose-50 border border-rose-200 text-rose-800"
+                              : "bg-slate-100 text-slate-700")
+                          }
+                        >
+                          {keyTestStatus.message}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
