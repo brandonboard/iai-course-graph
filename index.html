@@ -124,12 +124,12 @@
     };
 
     const BLOOM_COLORS = {
-      Remember: { bg: "#f1f5f9", border: "#64748b", text: "#334155", badge: "bg-slate-200 text-slate-800" },
-      Understand: { bg: "#eff6ff", border: "#3b82f6", text: "#1e3a8a", badge: "bg-blue-100 text-blue-800" },
-      Apply: { bg: "#ecfdf5", border: "#10b981", text: "#065f46", badge: "bg-emerald-100 text-emerald-800" },
-      Analyze: { bg: "#fefce8", border: "#eab308", text: "#713f12", badge: "bg-amber-100 text-amber-800" },
-      Evaluate: { bg: "#fff7ed", border: "#f97316", text: "#7c2d12", badge: "bg-orange-100 text-orange-800" },
-      Create: { bg: "#faf5ff", border: "#a855f7", text: "#581c87", badge: "bg-purple-100 text-purple-800" }
+      Remember: { bg: "#f1f5f9", border: "#64748b", text: "#334155" },
+      Understand: { bg: "#eff6ff", border: "#3b82f6", text: "#1e3a8a" },
+      Apply: { bg: "#ecfdf5", border: "#10b981", text: "#065f46" },
+      Analyze: { bg: "#fefce8", border: "#eab308", text: "#713f12" },
+      Evaluate: { bg: "#fff7ed", border: "#f97316", text: "#7c2d12" },
+      Create: { bg: "#faf5ff", border: "#a855f7", text: "#581c87" }
     };
 
     const MODULE_PALETTE = [
@@ -237,11 +237,11 @@
         .filter((s) => s.length > 4 && !/^(an introductory|the first in a sequence|prerequisite)/i.test(s));
 
       const parts = rawParts.length >= 3 ? rawParts.slice(0, 14) : [
-        `${title} Foundations`,
-        `Core Principles of ${title}`,
-        `Analytical Methods`,
-        `Applied Problem Solving`,
-        `Capstone Synthesis`
+        title + " Foundations",
+        "Core Principles of " + title,
+        "Analytical Methods",
+        "Applied Problem Solving",
+        "Capstone Synthesis"
       ];
 
       const blooms = ["Understand", "Understand", "Apply", "Apply", "Analyze", "Evaluate", "Create"];
@@ -251,13 +251,13 @@
         const label = part.length > 42 ? part.slice(0, 39) + "..." : part.charAt(0).toUpperCase() + part.slice(1);
         const modNum = Math.floor(idx / Math.max(1, Math.ceil(parts.length / 3))) + 1;
         return {
-          id: `n${idx + 1}`,
+          id: "n" + (idx + 1),
           label,
-          module: `Module ${modNum}`,
+          module: "Module " + modNum,
           bloom: blooms[Math.min(blooms.length - 1, Math.floor((idx / parts.length) * blooms.length))],
-          skosUri: `iai:${slugBase}/concept-${idx + 1}`,
-          description: `Master ${part.toLowerCase()} in alignment with ${code || "IAI"} statewide articulation standards.`,
-          oerIdea: `Interactive concept check and micro-simulation for ${label}.`
+          skosUri: "iai:" + slugBase + "/concept-" + (idx + 1),
+          description: "Master " + part.toLowerCase() + " in alignment with " + (code || "IAI") + " statewide articulation standards.",
+          oerIdea: "Interactive concept check and micro-simulation for " + label + "."
         };
       });
 
@@ -273,7 +273,7 @@
 
     // --- EXPORT GENERATORS ---
     function generateSkosJsonLd(meta, graph) {
-      const baseUri = `https://itransfer.org/skos/${(meta.code || "iai-course").replace(/\s+/g, "-")}`;
+      const baseUri = "https://itransfer.org/skos/" + (meta.code || "iai-course").replace(/\s+/g, "-");
       return JSON.stringify(
         {
           "@context": {
@@ -289,12 +289,12 @@
           "dct:description": meta.description,
           "skos:hasTopConcept": graph.nodes
             .filter((n) => !graph.edges.some((e) => e.target === n.id))
-            .map((n) => ({ "@id": `${baseUri}/${n.id}` })),
+            .map((n) => ({ "@id": baseUri + "/" + n.id })),
           "@graph": graph.nodes.map((n) => {
-            const prereqs = graph.edges.filter((e) => e.target === n.id).map((e) => ({ "@id": `${baseUri}/${e.source}` }));
-            const unlocks = graph.edges.filter((e) => e.source === n.id).map((e) => ({ "@id": `${baseUri}/${e.target}` }));
+            const prereqs = graph.edges.filter((e) => e.target === n.id).map((e) => ({ "@id": baseUri + "/" + e.source }));
+            const unlocks = graph.edges.filter((e) => e.source === n.id).map((e) => ({ "@id": baseUri + "/" + e.target }));
             return {
-              "@id": `${baseUri}/${n.id}`,
+              "@id": baseUri + "/" + n.id,
               "@type": "skos:Concept",
               "skos:prefLabel": n.label,
               "skos:definition": n.description,
@@ -313,14 +313,14 @@
     }
 
     function generateMermaid(meta, graph) {
-      const lines = [`%% ${meta.code}: ${meta.title} - Acyclic Learning Graph`, `flowchart LR`];
+      const lines = ["%% " + meta.code + ": " + meta.title + " - Acyclic Learning Graph", "flowchart LR"];
       graph.nodes.forEach((n) => {
         const safeLabel = n.label.replace(/"/g, "'");
-        lines.push(`  ${n.id}["${safeLabel}<br/><i>(${n.bloom})</i>"]`);
+        lines.push("  " + n.id + '["' + safeLabel + "<br/><i>(" + n.bloom + ')</i>"]');
       });
       lines.push("");
       graph.edges.forEach((e) => {
-        lines.push(`  ${e.source} --> ${e.target}`);
+        lines.push("  " + e.source + " --> " + e.target);
       });
       return lines.join("\n");
     }
@@ -328,25 +328,30 @@
     function generateAgentSkillMd(meta, graph) {
       const ordered = [...graph.nodes].sort((a, b) => (a.rank || 0) - (b.rank || 0));
       const lines = [
-        `---`,
-        `name: ${meta.code.toLowerCase().replace(/\s+/g, "-")}-ground-truth`,
-        `description: Ground-truth learning graph and pedagogical boundary for ${meta.code} (${meta.title}).`,
-        `---`,
-        ``,
-        `# Ground-Truth Course Skill: ${meta.code} — ${meta.title}`,
-        ``,
-        `## Strict Pedagogical Guardrails`,
-        `1. **No Forward References:** Never introduce or assume mastery of a concept before all listed prerequisites have been covered.`,
-        `2. **Scope Boundary:** Restrict all explanations, examples, and assessments to the approved IAI concept nodes below.`,
-        `3. **Bloom Alignment:** Match assessment rigor to each concept's target Bloom's Taxonomy level.`,
-        ``,
-        `## Topological Learning Sequence`,
+        "---",
+        "name: " + meta.code.toLowerCase().replace(/\s+/g, "-") + "-ground-truth",
+        "description: Ground-truth learning graph and pedagogical boundary for " + meta.code + " (" + meta.title + ").",
+        "---",
+        "",
+        "# Ground-Truth Course Skill: " + meta.code + " — " + meta.title,
+        "",
+        "## Strict Pedagogical Guardrails",
+        "1. **No Forward References:** Never introduce or assume mastery of a concept before all listed prerequisites have been covered.",
+        "2. **Scope Boundary:** Restrict all explanations, examples, and assessments to the approved IAI concept nodes below.",
+        "3. **Bloom Alignment:** Match assessment rigor to each concept's target Bloom's Taxonomy level.",
+        "",
+        "## Topological Learning Sequence",
         ...ordered.map((n, idx) => {
           const prereqs = graph.edges
             .filter((e) => e.target === n.id)
             .map((e) => graph.nodes.find((x) => x.id === e.source)?.label)
             .filter(Boolean);
-          return `${idx + 1}. **${n.label}** [${n.module} | Bloom: ${n.bloom}]\n   - *Outcome:* ${n.description}\n   - *Prerequisites:* ${prereqs.length ? prereqs.join(", ") : "None (Entry Node)"}\n   - *OER Activity:* ${n.oerIdea}`;
+          return (
+            (idx + 1) + ". **" + n.label + "** [" + n.module + " | Bloom: " + n.bloom + "]\n" +
+            "   - *Outcome:* " + n.description + "\n" +
+            "   - *Prerequisites:* " + (prereqs.length ? prereqs.join(", ") : "None (Entry Node)") + "\n" +
+            "   - *OER Activity:* " + n.oerIdea
+          );
         })
       ];
       return lines.join("\n");
@@ -358,66 +363,51 @@
         .map((mod, mIdx) => {
           const modNodes = graph.nodes.filter((n) => n.module === mod);
           const itemsXml = modNodes
-            .map(
-              (n) => `        <item identifier="ITEM_${n.id}" identifierref="RES_${n.id}">
-          <title>${n.label} [${n.bloom}]</title>
-        </item>`
-            )
+            .map((n) => '        <item identifier="ITEM_' + n.id + '" identifierref="RES_' + n.id + '">\n          <title>' + n.label + " [" + n.bloom + "]</title>\n        </item>")
             .join("\n");
-          return `      <item identifier="MOD_${mIdx + 1}">
-        <title>${mod}</title>
-${itemsXml}
-      </item>`;
+          return '      <item identifier="MOD_' + (mIdx + 1) + '">\n        <title>' + mod + "</title>\n" + itemsXml + "\n      </item>";
         })
         .join("\n");
 
       const resXml = graph.nodes
-        .map(
-          (n) => `    <resource identifier="RES_${n.id}" type="webcontent" href="wiki_content/${n.id}.html">
-      <file href="wiki_content/${n.id}.html"/>
-    </resource>`
-        )
+        .map((n) => '    <resource identifier="RES_' + n.id + '" type="webcontent" href="wiki_content/' + n.id + '.html">\n      <file href="wiki_content/' + n.id + '.html"/>\n    </resource>')
         .join("\n");
 
-      return `<?xml version="1.0" encoding="UTF-8"?>
-<manifest identifier="MANIFEST_${meta.code.replace(/\s+/g, "_")}"
-  xmlns="http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1"
-  xmlns:lom="http://ltsc.ieee.org/xsd/imsccv1p1/LOM/resource"
-  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-  <metadata>
-    <schema>IMS Common Cartridge</schema>
-    <schemaversion>1.1.0</schemaversion>
-    <lom:lom>
-      <lom:general>
-        <lom:title><lom:string>${meta.code}: ${meta.title}</lom:string></lom:title>
-        <lom:description><lom:string>${meta.description}</lom:string></lom:description>
-      </lom:general>
-    </lom:lom>
-  </metadata>
-  <organizations default="ORG_1">
-    <organization identifier="ORG_1" structure="rooted-hierarchy">
-      <item identifier="ROOT">
-${orgItems}
-      </item>
-    </organization>
-  </organizations>
-  <resources>
-${resXml}
-  </resources>
-</manifest>`;
+      return [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<manifest identifier="MANIFEST_' + meta.code.replace(/\s+/g, "_") + '" xmlns="http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1" xmlns:lom="http://ltsc.ieee.org/xsd/imsccv1p1/LOM/resource">',
+        "  <metadata>",
+        "    <schema>IMS Common Cartridge</schema>",
+        "    <schemaversion>1.1.0</schemaversion>",
+        "    <lom:lom><lom:general>",
+        "      <lom:title><lom:string>" + meta.code + ": " + meta.title + "</lom:string></lom:title>",
+        "    </lom:general></lom:lom>",
+        "  </metadata>",
+        '  <organizations default="ORG_1">',
+        '    <organization identifier="ORG_1" structure="rooted-hierarchy">',
+        '      <item identifier="ROOT">',
+        orgItems,
+        "      </item>",
+        "    </organization>",
+        "  </organizations>",
+        "  <resources>",
+        resXml,
+        "  </resources>",
+        "</manifest>"
+      ].join("\n");
     }
 
     function generateXapiManifest(meta, graph) {
       return JSON.stringify(
         {
           profile: "https://w3id.org/xapi/cmi5",
-          courseId: `https://itransfer.org/courses/${meta.code.replace(/\s+/g, "-")}`,
-          title: `${meta.code}: ${meta.title}`,
+          courseId: "https://itransfer.org/courses/" + meta.code.replace(/\s+/g, "-"),
+          title: meta.code + ": " + meta.title,
           statementsTemplate: graph.nodes.map((n) => ({
             actor: { objectType: "Agent", mbox: "mailto:student@institution.edu" },
             verb: { id: "http://adlnet.gov/expapi/verbs/mastered", display: { "en-US": "mastered" } },
             object: {
-              id: `https://itransfer.org/skos/${meta.code.replace(/\s+/g, "-")}/${n.id}`,
+              id: "https://itransfer.org/skos/" + meta.code.replace(/\s+/g, "-") + "/" + n.id,
               definition: {
                 name: { "en-US": n.label },
                 description: { "en-US": n.description },
@@ -435,61 +425,68 @@ ${resXml}
     }
 
     function buildStandaloneSimHtml(node, meta) {
-      return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<title>${node.label} — Interactive OER Micro-Simulation</title>
-<style>
-  body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 20px; }
-  .card { max-width: 680px; margin: 0 auto; background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
-  .badge { display: inline-block; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
-  h2 { margin: 8px 0 6px; font-size: 20px; }
-  p { color: #475569; font-size: 14px; line-height: 1.5; }
-  .box { background: #f1f5f9; border-radius: 8px; padding: 14px; margin: 14px 0; }
-  label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px; }
-  input[type=range] { width: 100%; }
-  .meter { height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 8px; }
-  .fill { height: 100%; background: #4f46e5; width: 50%; transition: width 0.2s; }
-  button { background: #4f46e5; color: white; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; margin-top: 8px; }
-  button:hover { background: #4338ca; }
-  .feedback { margin-top: 10px; font-size: 13px; font-weight: 600; color: #059669; }
-</style>
-</head>
-<body>
-<div class="card">
-  <span class="badge">${meta.code} • Bloom: ${node.bloom}</span>
-  <h2>${node.label}</h2>
-  <p>${node.description}</p>
-  <div class="box">
-    <label for="param">Interactive Concept Parameter Explorer: <span id="val">50</span>%</label>
-    <input id="param" type="range" min="0" max="100" value="50" oninput="updateSim(this.value)" />
-    <div class="meter"><div id="bar" class="fill"></div></div>
-    <p id="insight" style="margin-top:10px;font-size:13px;">Adjust the parameter to observe how ${node.label} behaves across boundary conditions.</p>
-  </div>
-  <div class="box">
-    <label>Formative Self-Check</label>
-    <p style="margin:4px 0 8px;">Which cognitive action best aligns with mastering <strong>${node.label}</strong> at the <em>${node.bloom}</em> level?</p>
-    <button onclick="checkAns(true)">Apply principles & justify reasoning</button>
-    <button style="background:#64748b;margin-left:6px;" onclick="checkAns(false)">Memorize isolated vocabulary only</button>
-    <div id="fb" class="feedback"></div>
-  </div>
-</div>
-<script>
-  function updateSim(v) {
-    document.getElementById('val').textContent = v;
-    document.getElementById('bar').style.width = v + '%';
-    const msg = v < 30 ? 'Low-regime behavior: verify foundational assumptions.' : v > 75 ? 'Upper-regime behavior: test edge cases and limits.' : 'Mid-regime behavior: observe steady proportional response.';
-    document.getElementById('insight').textContent = msg;
-  }
-  function checkAns(ok) {
-    const fb = document.getElementById('fb');
-    fb.style.color = ok ? '#059669' : '#dc2626';
-    fb.textContent = ok ? 'Correct! This aligns with the ${node.bloom} outcome for ${node.label}.' : 'Not quite — ${meta.code} expects deeper conceptual transfer.';
-  }
-<\/script>
-</body>
-</html>`;
+      const safeTitle = (node.label || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const safeDesc = (node.description || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const safeCode = (meta.code || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const safeBloom = (node.bloom || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+      return [
+        "<!DOCTYPE html>",
+        '<html lang="en">',
+        "<head>",
+        '<meta charset="UTF-8" />',
+        "<title>" + safeTitle + " — Interactive OER Micro-Simulation</title>",
+        "<style>",
+        "  body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 20px; }",
+        "  .card { max-width: 680px; margin: 0 auto; background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }",
+        "  .badge { display: inline-block; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }",
+        "  h2 { margin: 8px 0 6px; font-size: 20px; }",
+        "  p { color: #475569; font-size: 14px; line-height: 1.5; }",
+        "  .box { background: #f1f5f9; border-radius: 8px; padding: 14px; margin: 14px 0; }",
+        "  label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px; }",
+        "  input[type=range] { width: 100%; }",
+        "  .meter { height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 8px; }",
+        "  .fill { height: 100%; background: #4f46e5; width: 50%; transition: width 0.2s; }",
+        "  button { background: #4f46e5; color: white; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; margin-top: 8px; }",
+        "  button:hover { background: #4338ca; }",
+        "  .feedback { margin-top: 10px; font-size: 13px; font-weight: 600; color: #059669; }",
+        "</style>",
+        "</head>",
+        "<body>",
+        '<div class="card">',
+        '  <span class="badge">' + safeCode + " • Bloom: " + safeBloom + "</span>",
+        "  <h2>" + safeTitle + "</h2>",
+        "  <p>" + safeDesc + "</p>",
+        '  <div class="box">',
+        '    <label for="param">Interactive Concept Parameter Explorer: <span id="val">50</span>%</label>',
+        '    <input id="param" type="range" min="0" max="100" value="50" oninput="updateSim(this.value)" />',
+        '    <div class="meter"><div id="bar" class="fill"></div></div>',
+        '    <p id="insight" style="margin-top:10px;font-size:13px;">Adjust the parameter to observe boundary behavior.</p>',
+        "  </div>",
+        '  <div class="box">',
+        "    <label>Formative Self-Check</label>",
+        '    <p style="margin:4px 0 8px;">Which cognitive action best aligns with mastering <strong>' + safeTitle + "</strong> at the <em>" + safeBloom + "</em> level?</p>",
+        '    <button onclick="checkAns(true)">Apply principles &amp; justify reasoning</button>',
+        '    <button style="background:#64748b;margin-left:6px;" onclick="checkAns(false)">Memorize isolated vocabulary only</button>',
+        '    <div id="fb" class="feedback"></div>',
+        "  </div>",
+        "</div>",
+        "<scr" + "ipt>",
+        "  function updateSim(v) {",
+        "    document.getElementById('val').textContent = v;",
+        "    document.getElementById('bar').style.width = v + '%';",
+        "    var msg = v < 30 ? 'Low-regime behavior: verify foundational assumptions.' : v > 75 ? 'Upper-regime behavior: test edge cases and limits.' : 'Mid-regime behavior: observe steady proportional response.';",
+        "    document.getElementById('insight').textContent = msg;",
+        "  }",
+        "  function checkAns(ok) {",
+        "    var fb = document.getElementById('fb');",
+        "    fb.style.color = ok ? '#059669' : '#dc2626';",
+        "    fb.textContent = ok ? 'Correct! Aligned with " + safeBloom + " outcome.' : 'Not quite — deeper conceptual transfer expected.';",
+        "  }",
+        "</scr" + "ipt>",
+        "</body>",
+        "</html>"
+      ].join("\n");
     }
 
     function generateLocalAssessment(mode, targetNode, meta, graph) {
@@ -506,36 +503,36 @@ ${resXml}
       const nextName = downstream[0]?.label || "Capstone Synthesis";
 
       return {
-        title: `${mode.toUpperCase()} Assessment: ${targetNode.label}`,
+        title: mode.toUpperCase() + " Assessment: " + targetNode.label,
         mode,
         bloomLevel: targetNode.bloom,
-        panelJustification: `Aligned to ${meta.code} (${meta.title}) at the "${targetNode.bloom}" cognitive level. Connects prerequisite "${prereqName}" to downstream outcome "${nextName}".`,
+        panelJustification: "Aligned to " + meta.code + " (" + meta.title + ') at the "' + targetNode.bloom + '" cognitive level. Connects prerequisite "' + prereqName + '" to downstream outcome "' + nextName + '".',
         questions: [
           {
             id: "q1",
-            stem: `In ${meta.title}, a student is solving a problem involving ${targetNode.label}. Which step demonstrates genuine mastery at the ${targetNode.bloom} level?`,
+            stem: "In " + meta.title + ", a student is solving a problem involving " + targetNode.label + ". Which step demonstrates genuine mastery at the " + targetNode.bloom + " level?",
             options: [
-              { id: "a", text: `Verifying ${prereqName} conditions first, then applying ${targetNode.label} to justify the result.`, isCorrect: true, diagnosis: "Mastery demonstrated." },
-              { id: "b", text: `Skipping ${prereqName} checks and applying a memorized formula blindly.`, isCorrect: false, diagnosis: `Prerequisite gap detected in: ${prereqName}`, remediateNodeId: upstream[0]?.id || targetNode.id },
-              { id: "c", text: `Confusing ${targetNode.label} with downstream procedures from ${nextName}.`, isCorrect: false, diagnosis: "Scope boundary confusion between current and downstream nodes.", remediateNodeId: targetNode.id },
-              { id: "d", text: `Restating the textbook definition without analyzing boundary conditions.`, isCorrect: false, diagnosis: `Below target Bloom level (${targetNode.bloom}).`, remediateNodeId: targetNode.id }
+              { id: "a", text: "Verifying " + prereqName + " conditions first, then applying " + targetNode.label + " to justify the result.", isCorrect: true, diagnosis: "Mastery demonstrated." },
+              { id: "b", text: "Skipping " + prereqName + " checks and applying a memorized formula blindly.", isCorrect: false, diagnosis: "Prerequisite gap detected in: " + prereqName, remediateNodeId: upstream[0]?.id || targetNode.id },
+              { id: "c", text: "Confusing " + targetNode.label + " with downstream procedures from " + nextName + ".", isCorrect: false, diagnosis: "Scope boundary confusion between current and downstream nodes.", remediateNodeId: targetNode.id },
+              { id: "d", text: "Restating the textbook definition without analyzing boundary conditions.", isCorrect: false, diagnosis: "Below target Bloom level (" + targetNode.bloom + ").", remediateNodeId: targetNode.id }
             ]
           },
           {
             id: "q2",
-            stem: `Suppose a boundary condition in ${targetNode.label} fails to hold. What is the most accurate conclusion?`,
+            stem: "Suppose a boundary condition in " + targetNode.label + " fails to hold. What is the most accurate conclusion?",
             options: [
-              { id: "a", text: `The standard conclusion cannot be guaranteed until the foundational assumptions of ${prereqName} are re-evaluated.`, isCorrect: true, diagnosis: "Strong analytical reasoning." },
-              { id: "b", text: `The result remains identical regardless of domain or prerequisite constraints.`, isCorrect: false, diagnosis: `Misconception regarding boundary conditions in ${prereqName}.`, remediateNodeId: upstream[0]?.id || targetNode.id },
-              { id: "c", text: `Only computational rounding changes; the conceptual structure is unaffected.`, isCorrect: false, diagnosis: "Procedural over-reliance.", remediateNodeId: targetNode.id }
+              { id: "a", text: "The standard conclusion cannot be guaranteed until the foundational assumptions of " + prereqName + " are re-evaluated.", isCorrect: true, diagnosis: "Strong analytical reasoning." },
+              { id: "b", text: "The result remains identical regardless of domain or prerequisite constraints.", isCorrect: false, diagnosis: "Misconception regarding boundary conditions in " + prereqName + ".", remediateNodeId: upstream[0]?.id || targetNode.id },
+              { id: "c", text: "Only computational rounding changes; the conceptual structure is unaffected.", isCorrect: false, diagnosis: "Procedural over-reliance.", remediateNodeId: targetNode.id }
             ]
           }
         ],
-        synthesisPrompt: `Design an applied scenario in ${meta.title} that requires starting from "${prereqName}", executing "${targetNode.label}", and preparing outputs needed for "${nextName}". Explain each transition.`,
+        synthesisPrompt: "Design an applied scenario in " + meta.title + ' that requires starting from "' + prereqName + '", executing "' + targetNode.label + '", and preparing outputs needed for "' + nextName + '". Explain each transition.',
         rubric: [
-          { criterion: "Prerequisite Grounding", exemplary: `Explicitly validates all conditions from ${prereqName}.`, developing: `Mentions ${prereqName} partially without verification.` },
-          { criterion: `${targetNode.bloom}-Level Execution`, exemplary: `Accurately executes ${targetNode.label} with clear justification.`, developing: `Procedural steps contain conceptual gaps.` },
-          { criterion: "Downstream Transfer Readiness", exemplary: `Connects findings cleanly toward ${nextName}.`, developing: `Treats topic in isolation.` }
+          { criterion: "Prerequisite Grounding", exemplary: "Explicitly validates all conditions from " + prereqName + ".", developing: "Mentions " + prereqName + " partially without verification." },
+          { criterion: targetNode.bloom + "-Level Execution", exemplary: "Accurately executes " + targetNode.label + " with clear justification.", developing: "Procedural steps contain conceptual gaps." },
+          { criterion: "Downstream Transfer Readiness", exemplary: "Connects findings cleanly toward " + nextName + ".", developing: "Treats topic in isolation." }
         ]
       };
     }
@@ -561,7 +558,7 @@ ${resXml}
 
       // API Key (BYOK in localStorage)
       const [apiKey, setApiKey] = useState(() => {
-        try { return localStorage.getItem("iai_gemini_api_key") || ""; } catch { return ""; }
+        try { return localStorage.getItem("iai_gemini_api_key") || ""; } catch (e) { return ""; }
       });
       const [showApiModal, setShowApiModal] = useState(false);
       const [apiKeyDraft, setApiKeyDraft] = useState(apiKey);
@@ -655,21 +652,18 @@ ${resXml}
       }, [selectedNode, graph.edges]);
 
       // --- GEMINI HELPER ---
-      async function callGeminiJson(prompt, schema) {
+      async function callGeminiJson(prompt) {
         if (!apiKey) return null;
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=" + encodeURIComponent(apiKey);
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseMimeType: "application/json",
-              ...(schema ? { responseSchema: schema } : {})
-            }
+            generationConfig: { responseMimeType: "application/json" }
           })
         });
-        if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
+        if (!res.ok) throw new Error("Gemini API HTTP " + res.status);
         const data = await res.json();
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         return rawText ? JSON.parse(rawText) : null;
@@ -686,7 +680,7 @@ ${resXml}
         setGraph(laidOut);
         setSelectedNodeId(laidOut.nodes[0]?.id || "");
         setIsEditingNode(false);
-        setStatusBanner(`Loaded preset ${p.code}: ${p.title}`);
+        setStatusBanner("Loaded preset " + p.code + ": " + p.title);
       };
 
       const handleGenerateGraph = async () => {
@@ -695,14 +689,19 @@ ${resXml}
         setStatusBanner("");
         try {
           if (apiKey) {
-            const prompt = `You are an Illinois Articulation Initiative (IAI) curriculum architect. Extract a Directed Acyclic Graph (DAG) of 7 to 12 core concepts and prerequisite dependencies from this IAI course description.\nCourse Code: ${courseCode}\nCourse Title: ${courseTitle}\nDescription: ${courseDescription}\nReturn JSON with { "nodes": [{ "id": "c1", "label": "...", "module": "...", "bloom": "Understand|Apply|Analyze|Evaluate|Create", "description": "...", "oerIdea": "..." }], "edges": [{ "source": "c1", "target": "c2", "label": "prerequisite" }] }.`;
+            const prompt =
+              "You are an Illinois Articulation Initiative (IAI) curriculum architect. Extract a Directed Acyclic Graph (DAG) of 7 to 12 core concepts and prerequisite dependencies from this IAI course description.\n" +
+              "Course Code: " + courseCode + "\n" +
+              "Course Title: " + courseTitle + "\n" +
+              "Description: " + courseDescription + "\n" +
+              'Return JSON with { "nodes": [{ "id": "c1", "label": "...", "module": "...", "bloom": "Understand|Apply|Analyze|Evaluate|Create", "description": "...", "oerIdea": "..." }], "edges": [{ "source": "c1", "target": "c2", "label": "prerequisite" }] }.';
             const parsed = await callGeminiJson(prompt);
             if (parsed?.nodes?.length) {
               const slug = (courseCode || "IAI").replace(/\s+/g, "-");
               const enriched = parsed.nodes.map((n, idx) => ({
                 ...n,
-                id: n.id || `c${idx + 1}`,
-                skosUri: `iai:${slug}/${n.id || `c${idx + 1}`}`
+                id: n.id || "c" + (idx + 1),
+                skosUri: "iai:" + slug + "/" + (n.id || "c" + (idx + 1))
               }));
               const laidOut = computeAcyclicLayout(enriched, parsed.edges || []);
               setGraph(laidOut);
@@ -720,7 +719,7 @@ ${resXml}
           const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription);
           setGraph(localGraph);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
-          setStatusBanner(`Switched to local parser (${err.message}).`);
+          setStatusBanner("Switched to local parser (" + err.message + ").");
         } finally {
           setIsGenerating(false);
         }
@@ -749,16 +748,16 @@ ${resXml}
 
       const handleAddNewNode = () => {
         if (!newNodeForm.label.trim()) return;
-        const newId = `c_${Date.now().toString(36)}`;
+        const newId = "c_" + Date.now().toString(36);
         const slug = (courseCode || "IAI").replace(/\s+/g, "-");
         const added = {
           id: newId,
           label: newNodeForm.label.trim(),
           module: newNodeForm.module.trim() || "General",
           bloom: newNodeForm.bloom,
-          skosUri: `iai:${slug}/${newId}`,
-          description: newNodeForm.description.trim() || `Understand and apply ${newNodeForm.label.trim()}.`,
-          oerIdea: `Interactive simulation for ${newNodeForm.label.trim()}.`
+          skosUri: "iai:" + slug + "/" + newId,
+          description: newNodeForm.description.trim() || "Understand and apply " + newNodeForm.label.trim() + ".",
+          oerIdea: "Interactive simulation for " + newNodeForm.label.trim() + "."
         };
         const nextNodes = [...graph.nodes, added];
         const nextEdges = newNodeForm.prereqId
@@ -784,7 +783,10 @@ ${resXml}
         setIsGeneratingSim(true);
         try {
           if (apiKey) {
-            const prompt = `Create a standalone, self-contained HTML5 micro-simulation (with inline CSS and vanilla JS, no external libraries) for college students learning "${selectedNode.label}" in ${courseCode} (${courseTitle}). Concept description: ${selectedNode.description}. Suggested activity: ${selectedNode.oerIdea}. Include interactive sliders/controls, live visual feedback, and a quick self-check question. Return JSON: { "html": "<!DOCTYPE html>..." }`;
+            const prompt =
+              'Create a standalone, self-contained HTML5 micro-simulation (with inline CSS and vanilla JS, no external libraries) for college students learning "' +
+              selectedNode.label + '" in ' + courseCode + " (" + courseTitle + "). Concept description: " + selectedNode.description +
+              ". Suggested activity: " + selectedNode.oerIdea + '. Include interactive sliders/controls, live visual feedback, and a quick self-check question. Return JSON: { "html": "<!DOCTYPE html>..." }';
             const res = await callGeminiJson(prompt);
             if (res?.html) {
               setSimHtml(res.html);
@@ -793,7 +795,7 @@ ${resXml}
             }
           }
           setSimHtml(buildStandaloneSimHtml(selectedNode, { code: courseCode, title: courseTitle }));
-        } catch {
+        } catch (e) {
           setSimHtml(buildStandaloneSimHtml(selectedNode, { code: courseCode, title: courseTitle }));
         } finally {
           setIsGeneratingSim(false);
@@ -801,7 +803,7 @@ ${resXml}
       };
 
       // --- SYLLABUS AUDITOR ---
-      const handleRunSyllabusAudit = async () => {
+      const handleRunSyllabusAudit = () => {
         setIsAuditing(true);
         const lines = syllabusText
           .split("\n")
@@ -848,7 +850,7 @@ ${resXml}
       };
 
       // --- ARTICULATION MAPPER ---
-      const handleRunArticulation = async () => {
+      const handleRunArticulation = () => {
         setIsMappingArticulation(true);
         const exitNodes = graph.nodes.filter((n) => !graph.edges.some((e) => e.source === n.id));
         const targetLower = targetCourseDesc.toLowerCase();
@@ -867,9 +869,9 @@ ${resXml}
           alignedConcepts,
           bridgeReadiness,
           recommendations: [
-            `Ensure students master capstone nodes (${exitNodes.map((n) => n.label).join(", ")}) before entering ${targetCourseCode}.`,
-            `Share the W3C SKOS JSON-LD export with receiving Illinois transfer institutions to verify statewide descriptor alignment.`,
-            `Use the Assessment Studio to generate a Day-1 readiness diagnostic for ${targetCourseCode} based on these exit outcomes.`
+            "Ensure students master capstone nodes (" + exitNodes.map((n) => n.label).join(", ") + ") before entering " + targetCourseCode + ".",
+            "Share the W3C SKOS JSON-LD export with receiving Illinois transfer institutions to verify statewide descriptor alignment.",
+            "Use the Assessment Studio to generate a Day-1 readiness diagnostic for " + targetCourseCode + " based on these exit outcomes."
           ]
         });
         setIsMappingArticulation(false);
@@ -889,7 +891,14 @@ ${resXml}
               .filter((e) => e.target === targetNode.id)
               .map((e) => graph.nodes.find((n) => n.id === e.source))
               .filter(Boolean);
-            const prompt = `Generate a graph-aware college assessment for "${targetNode.label}" (Bloom level: ${targetNode.bloom}) in ${courseCode} (${courseTitle}). Description: ${targetNode.description}. Upstream prerequisites: ${upstream.map((u) => `${u.id}:${u.label}`).join(", ") || "None"}. Mode: ${assessMode}. Return JSON: { "title": "...", "bloomLevel": "${targetNode.bloom}", "panelJustification": "...", "questions": [{ "id": "q1", "stem": "...", "options": [{ "id": "a", "text": "...", "isCorrect": true, "diagnosis": "...", "remediateNodeId": "${upstream[0]?.id || targetNode.id}" }] }], "synthesisPrompt": "...", "rubric": [{ "criterion": "...", "exemplary": "...", "developing": "..." }] }`;
+            const upstreamStr = upstream.map((u) => u.id + ":" + u.label).join(", ") || "None";
+            const defaultRem = upstream[0]?.id || targetNode.id;
+            const prompt =
+              'Generate a graph-aware college assessment for "' + targetNode.label + '" (Bloom level: ' + targetNode.bloom + ") in " +
+              courseCode + " (" + courseTitle + "). Description: " + targetNode.description + ". Upstream prerequisites: " + upstreamStr +
+              ". Mode: " + assessMode + '. Return JSON: { "title": "...", "bloomLevel": "' + targetNode.bloom +
+              '", "panelJustification": "...", "questions": [{ "id": "q1", "stem": "...", "options": [{ "id": "a", "text": "...", "isCorrect": true, "diagnosis": "...", "remediateNodeId": "' +
+              defaultRem + '" }] }], "synthesisPrompt": "...", "rubric": [{ "criterion": "...", "exemplary": "...", "developing": "..." }] }';
             const res = await callGeminiJson(prompt);
             if (res?.questions?.length) {
               setGeneratedAssessment(res);
@@ -898,7 +907,7 @@ ${resXml}
             }
           }
           setGeneratedAssessment(generateLocalAssessment(assessMode, targetNode, { code: courseCode, title: courseTitle }, graph));
-        } catch {
+        } catch (e) {
           setGeneratedAssessment(generateLocalAssessment(assessMode, targetNode, { code: courseCode, title: courseTitle }, graph));
         } finally {
           setIsGeneratingAssess(false);
@@ -955,11 +964,12 @@ ${resXml}
                 <button
                   key={t.id}
                   onClick={() => setActiveTab(t.id)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
-                    activeTab === t.id
+                  className={
+                    "px-3 py-1.5 rounded-md text-xs font-semibold transition " +
+                    (activeTab === t.id
                       ? "bg-white text-indigo-700 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+                      : "text-slate-600 hover:text-slate-900")
+                  }
                 >
                   {t.label}
                 </button>
@@ -970,14 +980,15 @@ ${resXml}
             <div className="flex items-center gap-2">
               <button
                 onClick={() => { setApiKeyDraft(apiKey); setShowApiModal(true); }}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition ${
-                  apiKey
+                className={
+                  "px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition " +
+                  (apiKey
                     ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                    : "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
-                }`}
+                    : "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100")
+                }
                 title="Configure your free Google AI Studio Gemini API key"
               >
-                <span className={`w-2 h-2 rounded-full ${apiKey ? "bg-emerald-500" : "bg-amber-500"}`} />
+                <span className={"w-2 h-2 rounded-full " + (apiKey ? "bg-emerald-500" : "bg-amber-500")} />
                 {apiKey ? "Gemini Live AI" : "API Key (Local Mode)"}
               </button>
 
@@ -1003,11 +1014,12 @@ ${resXml}
                     <button
                       key={k}
                       onClick={() => handleSelectPreset(k)}
-                      className={`px-2 py-1.5 rounded-md text-xs font-semibold border text-center transition ${
-                        selectedPresetKey === k
+                      className={
+                        "px-2 py-1.5 rounded-md text-xs font-semibold border text-center transition " +
+                        (selectedPresetKey === k
                           ? "bg-indigo-50 border-indigo-500 text-indigo-700"
-                          : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
-                      }`}
+                          : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100")
+                      }
                     >
                       {k}
                     </button>
@@ -1105,17 +1117,19 @@ ${resXml}
                     <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
                       <button
                         onClick={() => setColorMode("module")}
-                        className={`px-2 py-1 rounded text-[11px] font-semibold ${
-                          colorMode === "module" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600"
-                        }`}
+                        className={
+                          "px-2 py-1 rounded text-[11px] font-semibold " +
+                          (colorMode === "module" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600")
+                        }
                       >
                         By Module
                       </button>
                       <button
                         onClick={() => setColorMode("bloom")}
-                        className={`px-2 py-1 rounded text-[11px] font-semibold ${
-                          colorMode === "bloom" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600"
-                        }`}
+                        className={
+                          "px-2 py-1 rounded text-[11px] font-semibold " +
+                          (colorMode === "bloom" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600")
+                        }
                       >
                         By Bloom’s
                       </button>
@@ -1168,7 +1182,7 @@ ${resXml}
                 >
                   <div
                     style={{
-                      transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                      transform: "translate(" + pan.x + "px, " + pan.y + "px) scale(" + zoom + ")",
                       transformOrigin: "0 0",
                       width: svgDimensions.width,
                       height: svgDimensions.height
@@ -1198,7 +1212,7 @@ ${resXml}
                         return (
                           <path
                             key={i}
-                            d={`M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`}
+                            d={"M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2}
                             fill="none"
                             stroke={isHighlighted ? "#4f46e5" : "#cbd5e1"}
                             strokeWidth={isHighlighted ? 2.5 : 1.75}
@@ -1220,7 +1234,7 @@ ${resXml}
                         return (
                           <g
                             key={n.id}
-                            transform={`translate(${n.x}, ${n.y})`}
+                            transform={"translate(" + n.x + ", " + n.y + ")"}
                             onClick={(ev) => {
                               ev.stopPropagation();
                               setSelectedNodeId(n.id);
@@ -1297,7 +1311,7 @@ ${resXml}
                         </div>
                         <div className="bg-white border border-slate-200 rounded-xl p-4">
                           <div className="text-xs font-semibold text-slate-500">Prerequisite Violations</div>
-                          <div className={`text-2xl font-bold mt-1 ${auditResult.violations.length ? "text-rose-600" : "text-emerald-600"}`}>
+                          <div className={"text-2xl font-bold mt-1 " + (auditResult.violations.length ? "text-rose-600" : "text-emerald-600")}>
                             {auditResult.violations.length}
                           </div>
                         </div>
@@ -1512,13 +1526,14 @@ ${resXml}
                                         setRemediationNode(null);
                                       }
                                     }}
-                                    className={`w-full text-left p-2.5 rounded-md border text-xs transition ${
-                                      chosenId === opt.id
+                                    className={
+                                      "w-full text-left p-2.5 rounded-md border text-xs transition " +
+                                      (chosenId === opt.id
                                         ? opt.isCorrect
                                           ? "bg-emerald-50 border-emerald-500 text-emerald-900 font-semibold"
                                           : "bg-rose-50 border-rose-500 text-rose-900 font-semibold"
-                                        : "bg-white border-slate-200 hover:bg-slate-100"
-                                    }`}
+                                        : "bg-white border-slate-200 hover:bg-slate-100")
+                                    }
                                   >
                                     <span className="font-bold uppercase mr-2">{opt.id}.</span>
                                     {opt.text}
@@ -1526,7 +1541,7 @@ ${resXml}
                                 ))}
                               </div>
                               {chosenOpt && (
-                                <div className={`text-xs p-2.5 rounded ${chosenOpt.isCorrect ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+                                <div className={"text-xs p-2.5 rounded " + (chosenOpt.isCorrect ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900")}>
                                   <strong>Graph Diagnosis:</strong> {chosenOpt.diagnosis}
                                 </div>
                               )}
@@ -1585,21 +1600,23 @@ ${resXml}
                 <div className="flex border-b border-slate-200 bg-slate-50">
                   <button
                     onClick={() => setInspectorSubTab("details")}
-                    className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition ${
-                      inspectorSubTab === "details"
+                    className={
+                      "flex-1 py-2.5 text-xs font-bold border-b-2 transition " +
+                      (inspectorSubTab === "details"
                         ? "border-indigo-600 text-indigo-700 bg-white"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
+                        : "border-transparent text-slate-500 hover:text-slate-800")
+                    }
                   >
                     Concept Inspector
                   </button>
                   <button
                     onClick={() => setInspectorSubTab("oer")}
-                    className={`flex-1 py-2.5 text-xs font-bold border-b-2 transition ${
-                      inspectorSubTab === "oer"
+                    className={
+                      "flex-1 py-2.5 text-xs font-bold border-b-2 transition " +
+                      (inspectorSubTab === "oer"
                         ? "border-indigo-600 text-indigo-700 bg-white"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
+                        : "border-transparent text-slate-500 hover:text-slate-800")
+                    }
                   >
                     OER & Micro-Sim Studio
                   </button>
@@ -1792,7 +1809,7 @@ ${resXml}
                       <div className="text-[11px] font-bold uppercase text-slate-500">Search Open Repositories</div>
                       <div className="grid grid-cols-3 gap-1.5">
                         <a
-                          href={`https://libretexts.org/search?q=${encodeURIComponent(selectedNode.label)}`}
+                          href={"https://libretexts.org/search?q=" + encodeURIComponent(selectedNode.label)}
                           target="_blank"
                           rel="noreferrer"
                           className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
@@ -1800,7 +1817,7 @@ ${resXml}
                           LibreTexts ↗
                         </a>
                         <a
-                          href={`https://openstax.org/subjects`}
+                          href="https://openstax.org/subjects"
                           target="_blank"
                           rel="noreferrer"
                           className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
@@ -1808,7 +1825,7 @@ ${resXml}
                           OpenStax ↗
                         </a>
                         <a
-                          href={`https://phet.colorado.edu/en/simulations/filter?type=html`}
+                          href="https://phet.colorado.edu/en/simulations/filter?type=html"
                           target="_blank"
                           rel="noreferrer"
                           className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
@@ -1841,7 +1858,7 @@ ${resXml}
                         const blob = new Blob([simHtml], { type: "text/html" });
                         const a = document.createElement("a");
                         a.href = URL.createObjectURL(blob);
-                        a.download = `${selectedNode.id}-micro-sim.html`;
+                        a.download = selectedNode.id + "-micro-sim.html";
                         a.click();
                       }}
                       className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold"
@@ -2011,11 +2028,12 @@ ${resXml}
                     <button
                       key={tab.id}
                       onClick={() => { setExportTab(tab.id); setCopiedExport(false); }}
-                      className={`px-3 py-1.5 rounded-md text-xs font-semibold border ${
-                        exportTab === tab.id
+                      className={
+                        "px-3 py-1.5 rounded-md text-xs font-semibold border " +
+                        (exportTab === tab.id
                           ? "bg-indigo-600 text-white border-indigo-600"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                      }`}
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100")
+                      }
                     >
                       {tab.label}
                     </button>
