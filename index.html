@@ -701,12 +701,15 @@
 
       async function callGeminiJson(prompt, overrideKey) {
         const rawKey = overrideKey !== undefined ? overrideKey : apiKey;
-        const cleanKey = (rawKey || "").replace(/[^A-Za-z0-9_\-]/g, "");
+        // Keep periods (.) so Google's AQ.Ab8RN... keys stay valid
+        const cleanKey = (rawKey || "").replace(/[^A-Za-z0-9_.\-]/g, "");
         if (!cleanKey) return null;
 
         let candidateModels = [];
         try {
-          const listRes = await fetch(GEMINI_BASE_URL + "?key=" + cleanKey);
+          const listRes = await fetch(GEMINI_BASE_URL, {
+            headers: { "x-goog-api-key": cleanKey }
+          });
           if (listRes.ok) {
             const listData = await listRes.json();
             candidateModels = (listData.models || [])
@@ -734,11 +737,14 @@
 
         const errors = [];
         for (const model of modelsToTry) {
-          const url = GEMINI_BASE_URL + "/" + encodeURIComponent(model) + ":generateContent?key=" + cleanKey;
+          const url = GEMINI_BASE_URL + "/" + encodeURIComponent(model) + ":generateContent";
 
           const res = await fetch(url, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "x-goog-api-key": cleanKey
+            },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
               generationConfig: { responseMimeType: "application/json" }
@@ -768,9 +774,13 @@
       }
 
       const handleTestApiKey = async () => {
-        const trimmed = (apiKeyDraft || "").trim();
+        const trimmed = (apiKeyDraft || "").replace(/[^A-Za-z0-9_.\-]/g, "");
         if (!trimmed) {
           setKeyTestStatus({ state: "error", message: "Please paste an API key first." });
+          return;
+        }
+        if (trimmed.includes("...")) {
+          setKeyTestStatus({ state: "error", message: "It looks like a truncated preview was pasted. Tap the Copy icon next to the key in Google AI Studio so all 53 characters are copied." });
           return;
         }
         setKeyTestStatus({ state: "testing", message: "Connecting to Google Gemini API..." });
@@ -787,7 +797,7 @@
       };
 
       const handleSaveApiKey = (rawVal) => {
-        const trimmed = (rawVal || "").trim();
+        const trimmed = (rawVal || "").replace(/[^A-Za-z0-9_.\-]/g, "");
         try {
           if (trimmed) {
             localStorage.setItem("iai_gemini_api_key", trimmed);
@@ -2086,8 +2096,8 @@
                       2
                     </span>
                     <div className="text-xs text-slate-700">
-                      <div className="font-bold text-slate-900">Click “Create API key” & Copy It</div>
-                      <p className="mt-0.5 text-slate-600">Select a project (or create a new one) and copy the key starting with <code className="bg-slate-200 px-1 rounded">AIzaSy...</code></p>
+                      <div className="font-bold text-slate-900">Create Key & Tap the “Copy” Button</div>
+                      <p className="mt-0.5 text-slate-600">Click <strong>Create API key</strong>, then tap the <strong>Copy</strong> icon (not the masked preview text) to copy the full 53-character key starting with <code className="bg-slate-200 px-1 rounded">AQ.Ab8RN...</code></p>
                     </div>
                   </div>
 
@@ -2099,10 +2109,15 @@
                       <div className="font-bold text-slate-900 mb-1.5">Paste & Test Your Key Below</div>
                       <div className="flex gap-1.5">
                         <input
-                          type="password"
+                          type="text"
+                          name="gemini_api_key_token"
+                          autoComplete="off"
+                          autoCorrect="off"
+                          autoCapitalize="off"
+                          spellCheck="false"
                           value={apiKeyDraft}
                           onChange={(e) => { setApiKeyDraft(e.target.value); setKeyTestStatus({ state: "idle", message: "" }); }}
-                          placeholder="Paste AIzaSy... key here"
+                          placeholder="Paste AQ.Ab8RN... key here"
                           className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono bg-white focus:outline-none focus:border-indigo-500"
                         />
                         <button
