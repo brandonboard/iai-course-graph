@@ -710,38 +710,37 @@
         const cleanKey = (apiKey || "").trim();
         if (!cleanKey) return null;
 
-        const models = ["gemini-3.5-flash-lite", "gemini-3-flash"];
-        let lastError = "Unable to reach Gemini API";
+       const models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3-flash-preview"];
+let errors = [];
 
-        for (const model of models) {
-          const url =
-            "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
-            model +
-            ":generateContent?key=" +
-            encodeURIComponent(cleanKey);
+for (const model of models) {
+  const url =
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    model +
+    ":generateContent?key=" +
+    encodeURIComponent(cleanKey);
 
-          const res = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: "application/json" }
-            })
-          });
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: "application/json" }
+    })
+  });
 
-          if (res.ok) {
-            const data = await res.json();
-            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-            return rawText ? JSON.parse(rawText) : null;
-          }
+  if (res.ok) {
+    const data = await res.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    return rawText ? JSON.parse(rawText) : null;
+  }
 
-          const errBody = await res.json().catch(() => ({}));
-          lastError = errBody?.error?.message || "HTTP " + res.status + " on " + model;
-          if (res.status === 403 || res.status === 400) break;
-        }
+  const errBody = await res.json().catch(() => ({}));
+  errors.push(model + ": " + (errBody?.error?.message || "HTTP " + res.status));
+  if (res.status === 400 || res.status === 403) break;
+}
 
-        throw new Error(lastError);
-      }
+throw new Error(errors.join(" | "));
 
       // --- API KEY SAVE & WELCOME HANDLERS ---
       const handleSaveApiKey = (rawVal) => {
