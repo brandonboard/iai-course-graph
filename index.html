@@ -141,6 +141,51 @@
       { bg: "#f5f3ff", border: "#8b5cf6", text: "#4c1d95" }
     ];
 
+    const EXPORT_METADATA = {
+      skos: {
+        label: "W3C SKOS (JSON-LD)",
+        ext: "skos.jsonld",
+        mime: "application/ld+json",
+        audience: "Statewide Transfer Registries & Linked-Data Catalogs",
+        howToUse: "Publish this JSON-LD file to GitHub Pages or an institutional repository to give every IAI learning outcome a permanent, machine-readable W3C SKOS URI for cross-college articulation checks."
+      },
+      mermaid: {
+        label: "Mermaid.js Diagram",
+        ext: "graph.mmd",
+        mime: "text/plain",
+        audience: "GitHub Docs, Syllabi & Notion/Obsidian Wikis",
+        howToUse: "Paste inside a ```mermaid code block in any GitHub README.md, Notion page, or Obsidian note to automatically render an always-up-to-date prerequisite flowchart without exporting static images."
+      },
+      skill: {
+        label: "AI Agent SKILL.md",
+        ext: "SKILL.md",
+        mime: "text/markdown",
+        audience: "AI Tutors, Teaching Assistants & Custom GPTs/Agents",
+        howToUse: "Drop this file into an AI agent's skills folder or system prompt so the tutor enforces strict scope guardrails—preventing forward references to concepts the student hasn't unlocked yet."
+      },
+      imscc: {
+        label: "Canvas IMSCC XML",
+        ext: "imsmanifest.xml",
+        mime: "application/xml",
+        audience: "Canvas, D2L Brightspace & Blackboard LMS",
+        howToUse: "Use as the root imsmanifest.xml inside an IMS Common Cartridge (.imscc) zip package to scaffold your course's module hierarchy and Bloom-aligned outcomes directly inside your LMS."
+      },
+      xapi: {
+        label: "xAPI / LRS Manifest",
+        ext: "xapi-profile.json",
+        mime: "application/json",
+        audience: "Learning Record Stores (LRS) & Adaptive Courseware",
+        howToUse: "Load into an xAPI/cmi5-compatible Learning Record Store (such as Veracity or Learning Locker) to record standardized student mastery events mapped to each IAI concept ID."
+      },
+      json: {
+        label: "Standard Graph JSON",
+        ext: "course-graph.json",
+        mime: "application/json",
+        audience: "Course Backups & Custom Analytics Scripts",
+        howToUse: "Save as a complete backup snapshot of your edited nodes, prerequisite edges, and canvas coordinates, or load it into Python/JavaScript curriculum research pipelines."
+      }
+    };
+
     // --- TOPOLOGICAL LAYOUT & DAG ENFORCEMENT ---
     function computeAcyclicLayout(nodes, edges) {
       if (!nodes.length) return { nodes: [], edges: [] };
@@ -273,14 +318,14 @@
 
     // --- EXPORT GENERATORS ---
     function generateSkosJsonLd(meta, graph) {
-      const baseUri = "https://itransfer.org/skos/" + (meta.code || "iai-course").replace(/\s+/g, "-");
+      const baseUri = "[https://itransfer.org/skos/](https://itransfer.org/skos/)" + (meta.code || "iai-course").replace(/\s+/g, "-");
       return JSON.stringify(
         {
           "@context": {
-            skos: "http://www.w3.org/2004/02/skos/core#",
-            dct: "http://purl.org/dc/terms/",
-            iai: "https://itransfer.org/vocab/",
-            bloom: "https://purl.org/bloom/"
+            skos: "[http://www.w3.org/2004/02/skos/core#](http://www.w3.org/2004/02/skos/core#)",
+            dct: "[http://purl.org/dc/terms/](http://purl.org/dc/terms/)",
+            iai: "[https://itransfer.org/vocab/](https://itransfer.org/vocab/)",
+            bloom: "[https://purl.org/bloom/](https://purl.org/bloom/)"
           },
           "@id": baseUri,
           "@type": "skos:ConceptScheme",
@@ -375,7 +420,7 @@
 
       return [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        '<manifest identifier="MANIFEST_' + meta.code.replace(/\s+/g, "_") + '" xmlns="http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1" xmlns:lom="http://ltsc.ieee.org/xsd/imsccv1p1/LOM/resource">',
+        '<manifest identifier="MANIFEST_' + meta.code.replace(/\s+/g, "_") + '" xmlns="[http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1](http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1)" xmlns:lom="[http://ltsc.ieee.org/xsd/imsccv1p1/LOM/resource](http://ltsc.ieee.org/xsd/imsccv1p1/LOM/resource)">',
         "  <metadata>",
         "    <schema>IMS Common Cartridge</schema>",
         "    <schemaversion>1.1.0</schemaversion>",
@@ -400,20 +445,20 @@
     function generateXapiManifest(meta, graph) {
       return JSON.stringify(
         {
-          profile: "https://w3id.org/xapi/cmi5",
-          courseId: "https://itransfer.org/courses/" + meta.code.replace(/\s+/g, "-"),
+          profile: "[https://w3id.org/xapi/cmi5](https://w3id.org/xapi/cmi5)",
+          courseId: "[https://itransfer.org/courses/](https://itransfer.org/courses/)" + meta.code.replace(/\s+/g, "-"),
           title: meta.code + ": " + meta.title,
           statementsTemplate: graph.nodes.map((n) => ({
             actor: { objectType: "Agent", mbox: "mailto:student@institution.edu" },
-            verb: { id: "http://adlnet.gov/expapi/verbs/mastered", display: { "en-US": "mastered" } },
+            verb: { id: "[http://adlnet.gov/expapi/verbs/mastered](http://adlnet.gov/expapi/verbs/mastered)", display: { "en-US": "mastered" } },
             object: {
-              id: "https://itransfer.org/skos/" + meta.code.replace(/\s+/g, "-") + "/" + n.id,
+              id: "[https://itransfer.org/skos/](https://itransfer.org/skos/)" + meta.code.replace(/\s+/g, "-") + "/" + n.id,
               definition: {
                 name: { "en-US": n.label },
                 description: { "en-US": n.description },
                 extensions: {
-                  "https://purl.org/bloom/level": n.bloom,
-                  "https://itransfer.org/vocab/module": n.module
+                  "[https://purl.org/bloom/level](https://purl.org/bloom/level)": n.bloom,
+                  "[https://itransfer.org/vocab/module](https://itransfer.org/vocab/module)": n.module
                 }
               }
             }
@@ -654,7 +699,7 @@
       // --- GEMINI HELPER ---
       async function callGeminiJson(prompt) {
         if (!apiKey) return null;
-        const url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=" + encodeURIComponent(apiKey);
+        const url = "[https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=](https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=)" + encodeURIComponent(apiKey);
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -923,6 +968,18 @@
         if (exportTab === "xapi") return generateXapiManifest(meta, graph);
         return JSON.stringify({ meta, graph }, null, 2);
       }, [exportTab, courseCode, courseTitle, courseDescription, graph]);
+
+      const currentExportMeta = EXPORT_METADATA[exportTab] || EXPORT_METADATA.skos;
+
+      const handleDownloadExport = () => {
+        const slug = (courseCode || "iai-course").toLowerCase().replace(/\s+/g, "-");
+        const filename = exportTab === "skill" ? "SKILL.md" : exportTab === "imscc" ? "imsmanifest.xml" : slug + "-" + currentExportMeta.ext;
+        const blob = new Blob([exportContent], { type: currentExportMeta.mime });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+      };
 
       const svgDimensions = useMemo(() => {
         const maxX = Math.max(900, ...graph.nodes.map((n) => (n.x || 0) + 260));
@@ -1255,7 +1312,7 @@
                             </text>
                             <foreignObject x="12" y="27" width="186" height="50">
                               <div
-                                xmlns="http://www.w3.org/1999/xhtml"
+                                xmlns="[http://www.w3.org/1999/xhtml](http://www.w3.org/1999/xhtml)"
                                 style={{
                                   fontSize: "12.5px",
                                   fontWeight: "700",
@@ -1809,7 +1866,7 @@
                       <div className="text-[11px] font-bold uppercase text-slate-500">Search Open Repositories</div>
                       <div className="grid grid-cols-3 gap-1.5">
                         <a
-                          href={"https://libretexts.org/search?q=" + encodeURIComponent(selectedNode.label)}
+                          href={"[https://libretexts.org/search?q=](https://libretexts.org/search?q=)" + encodeURIComponent(selectedNode.label)}
                           target="_blank"
                           rel="noreferrer"
                           className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
@@ -1817,7 +1874,7 @@
                           LibreTexts ↗
                         </a>
                         <a
-                          href="https://openstax.org/subjects"
+                          href="[https://openstax.org/subjects](https://openstax.org/subjects)"
                           target="_blank"
                           rel="noreferrer"
                           className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
@@ -1825,7 +1882,7 @@
                           OpenStax ↗
                         </a>
                         <a
-                          href="https://phet.colorado.edu/en/simulations/filter?type=html"
+                          href="[https://phet.colorado.edu/en/simulations/filter?type=html](https://phet.colorado.edu/en/simulations/filter?type=html)"
                           target="_blank"
                           rel="noreferrer"
                           className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
@@ -1878,7 +1935,7 @@
                 <h3 className="text-base font-bold text-slate-900">Configure Free Gemini API Key (BYOK)</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   Your key is stored <strong>only in your own browser’s localStorage</strong> and is never uploaded to GitHub. Get a free key from{" "}
-                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-indigo-600 underline font-semibold">
+                  <a href="[https://aistudio.google.com/apikey](https://aistudio.google.com/apikey)" target="_blank" rel="noreferrer" className="text-indigo-600 underline font-semibold">
                     Google AI Studio
                   </a>.
                 </p>
@@ -2005,11 +2062,11 @@
           {/* EXPORT & INTEGRATIONS MODAL */}
           {showExportModal && (
             <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-xl max-w-3xl w-full p-5 shadow-xl flex flex-col max-h-[85vh]">
+              <div className="bg-white rounded-xl max-w-3xl w-full p-5 shadow-xl flex flex-col max-h-[88vh]">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                   <div>
                     <h3 className="text-base font-bold text-slate-900">Export & Open Standards Integrations</h3>
-                    <p className="text-xs text-slate-500">Download or copy standards-compliant representations for GitHub, Canvas, or AI Agents.</p>
+                    <p className="text-xs text-slate-500">Select an open standard below to see how to deploy it and download or copy the generated code.</p>
                   </div>
                   <button onClick={() => setShowExportModal(false)} className="text-slate-400 hover:text-slate-700 font-bold text-lg">
                     ×
@@ -2017,27 +2074,31 @@
                 </div>
 
                 <div className="flex flex-wrap gap-1.5 py-3 border-b border-slate-200">
-                  {[
-                    { id: "skos", label: "W3C SKOS (JSON-LD)" },
-                    { id: "mermaid", label: "Mermaid.js Diagram" },
-                    { id: "skill", label: "AI Agent SKILL.md" },
-                    { id: "imscc", label: "Canvas IMSCC XML" },
-                    { id: "xapi", label: "xAPI / LRS Manifest" },
-                    { id: "json", label: "Standard Graph JSON" }
-                  ].map((tab) => (
+                  {Object.entries(EXPORT_METADATA).map(([id, meta]) => (
                     <button
-                      key={tab.id}
-                      onClick={() => { setExportTab(tab.id); setCopiedExport(false); }}
+                      key={id}
+                      onClick={() => { setExportTab(id); setCopiedExport(false); }}
                       className={
-                        "px-3 py-1.5 rounded-md text-xs font-semibold border " +
-                        (exportTab === tab.id
+                        "px-3 py-1.5 rounded-md text-xs font-semibold border transition " +
+                        (exportTab === id
                           ? "bg-indigo-600 text-white border-indigo-600"
                           : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100")
                       }
                     >
-                      {tab.label}
+                      {meta.label}
                     </button>
                   ))}
+                </div>
+
+                {/* HOW TO USE THIS FORMAT CARD */}
+                <div className="mt-3 p-3.5 rounded-lg bg-indigo-50/80 border border-indigo-200 text-xs space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-indigo-950">How to Use {currentExportMeta.label}</span>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200">
+                      Best for: {currentExportMeta.audience}
+                    </span>
+                  </div>
+                  <p className="text-indigo-900 leading-relaxed">{currentExportMeta.howToUse}</p>
                 </div>
 
                 <pre className="flex-1 overflow-auto bg-slate-900 text-slate-100 p-4 rounded-lg text-xs font-mono my-3 leading-relaxed">
@@ -2045,6 +2106,12 @@
                 </pre>
 
                 <div className="flex justify-end gap-2">
+                  <button
+                    onClick={handleDownloadExport}
+                    className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold"
+                  >
+                    Download File
+                  </button>
                   <button
                     onClick={() => {
                       navigator.clipboard.writeText(exportContent);
@@ -2063,7 +2130,7 @@
     }
 
     const root = ReactDOM.createRoot(document.getElementById("root"));
-    root.render(<App />);
+    root.render(<App/>);
   </script>
 </body>
 </html>
