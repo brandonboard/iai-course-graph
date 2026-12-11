@@ -14,18 +14,34 @@
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .animate-dash-flow {
+      stroke-dasharray: 6 6;
+      animation: dashFlow 0.9s linear infinite;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900">
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useMemo, useEffect } = React;
+    const { useState, useMemo, useEffect, useRef } = React;
 
     // Construct https:// dynamically so copy-paste sanitizers never strip the protocol into a relative GitHub URL
     const HTTPS = "https:" + "//";
     const GEMINI_BASE_URL = HTTPS + "generativelanguage.googleapis.com/v1beta/models";
     const AI_STUDIO_KEY_URL = HTTPS + "aistudio.google.com/apikey";
+
+    const NODE_WIDTH = 200;
+
+    const GENERATION_STEPS = [
+      { title: "Reading IAI Course Descriptor", detail: "Tokenizing learning outcomes and statewide articulation scope..." },
+      { title: "Extracting Core Concepts & Bloom Levels", detail: "Assigning cognitive rigor and W3C SKOS identifiers..." },
+      { title: "Inferring Prerequisite Dependencies", detail: "Linking foundational concepts to downstream competencies..." },
+      { title: "Verifying Acyclic DAG Topology", detail: "Eliminating circular references and fitting wrapped tier layout..." }
+    ];
 
     const IAI_PRESETS = {
       "M1 900-1": {
@@ -36,17 +52,17 @@
           "Topics include (but are not limited to) the following: limits and continuity; definition of derivative, rate of change, slope; derivatives of polynomial and rational functions; the chain rule; implicit differentials; approximation by differentials; higher order derivatives; Rolle's Theorem and mean value theorem; applications of the derivative; anti-derivative; the definite integral; the fundamental theorem of calculus; area, volume, other applications of the integral; the calculus of the trigonometric functions; logarithmic and exponential functions.",
         graph: {
           nodes: [
-            { id: "c1", label: "Limits & Continuity", module: "Foundations", bloom: "Understand", skosUri: "iai:M1-900-1/limits-continuity", description: "Evaluate one-sided and two-sided limits algebraically and graphically, and determine continuity at a point and on intervals.", oerIdea: "Interactive epsilon-delta slider and removable discontinuity explorer.", x: 80, y: 120 },
-            { id: "c2", label: "Definition of Derivative", module: "Differentiation", bloom: "Understand", skosUri: "iai:M1-900-1/derivative-definition", description: "Connect secant slopes and instantaneous rates of change via the limit definition of the derivative.", oerIdea: "Zoom-in tangent line local linearity micro-simulation.", x: 320, y: 80 },
-            { id: "c3", label: "Polynomial & Rational Rules", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/poly-rational-rules", description: "Compute derivatives using power, product, and quotient rules for polynomial and rational expressions.", oerIdea: "Step-by-step derivative rule matcher and practice generator.", x: 320, y: 220 },
-            { id: "c4", label: "Trig, Log & Exp Calculus", module: "Transcendentals", bloom: "Apply", skosUri: "iai:M1-900-1/transcendental-calculus", description: "Differentiate and integrate trigonometric, inverse trigonometric, exponential, and logarithmic functions.", oerIdea: "Visual unit-circle derivative comparison for sin(x) and cos(x).", x: 560, y: 60 },
-            { id: "c5", label: "The Chain Rule", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/chain-rule", description: "Differentiate composite functions by decomposing outer and inner function layers.", oerIdea: "Gear-ratio rate multiplier visualization for nested functions.", x: 560, y: 180 },
-            { id: "c6", label: "Implicit & Higher-Order", module: "Differentiation", bloom: "Analyze", skosUri: "iai:M1-900-1/implicit-higher-order", description: "Find dy/dx for implicitly defined curves and interpret second/higher-order derivatives.", oerIdea: "Related-rates conical tank and ladder slider simulation.", x: 800, y: 110 },
-            { id: "c7", label: "MVT & Differentials", module: "Applications", bloom: "Analyze", skosUri: "iai:M1-900-1/mvt-differentials", description: "Apply Rolle's Theorem, the Mean Value Theorem, and linear approximation via differentials.", oerIdea: "Interactive secant-tangent parallel finder on curved intervals.", x: 800, y: 250 },
-            { id: "c8", label: "Derivative Applications", module: "Applications", bloom: "Evaluate", skosUri: "iai:M1-900-1/derivative-applications", description: "Analyze extrema, concavity, curve sketching, and solve constrained optimization problems.", oerIdea: "Box-folding and fencing optimization sandbox with live area graph.", x: 1040, y: 140 },
-            { id: "c9", label: "Antiderivatives & Definite Integral", module: "Integration", bloom: "Understand", skosUri: "iai:M1-900-1/definite-integral", description: "Approximate net signed area using Riemann sums and find general antiderivatives.", oerIdea: "Left, right, midpoint, and trapezoid Riemann sum width adjuster.", x: 1040, y: 280 },
-            { id: "c10", label: "Fundamental Theorem of Calculus", module: "Integration", bloom: "Analyze", skosUri: "iai:M1-900-1/ftc", description: "Link differentiation and integration via FTC Parts 1 and 2 to evaluate definite integrals.", oerIdea: "Area-accumulation function plotter F(x) = integral from a to x.", x: 1280, y: 160 },
-            { id: "c11", label: "Area, Volume & Integral Apps", module: "Integration", bloom: "Create", skosUri: "iai:M1-900-1/integral-applications", description: "Model and compute area between curves, solids of revolution, and physical accumulation.", oerIdea: "3D washer/shell cross-section revolution previewer.", x: 1500, y: 200 }
+            { id: "c1", label: "Limits & Continuity", module: "Foundations", bloom: "Understand", skosUri: "iai:M1-900-1/limits-continuity", description: "Evaluate one-sided and two-sided limits algebraically and graphically, and determine continuity at a point and on intervals.", oerIdea: "Interactive epsilon-delta slider and removable discontinuity explorer." },
+            { id: "c2", label: "Definition of Derivative", module: "Differentiation", bloom: "Understand", skosUri: "iai:M1-900-1/derivative-definition", description: "Connect secant slopes and instantaneous rates of change via the limit definition of the derivative.", oerIdea: "Zoom-in tangent line local linearity micro-simulation." },
+            { id: "c3", label: "Polynomial & Rational Rules", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/poly-rational-rules", description: "Compute derivatives using power, product, and quotient rules for polynomial and rational expressions.", oerIdea: "Step-by-step derivative rule matcher and practice generator." },
+            { id: "c4", label: "Trig, Log & Exp Calculus", module: "Transcendentals", bloom: "Apply", skosUri: "iai:M1-900-1/transcendental-calculus", description: "Differentiate and integrate trigonometric, inverse trigonometric, exponential, and logarithmic functions.", oerIdea: "Visual unit-circle derivative comparison for sin(x) and cos(x)." },
+            { id: "c5", label: "The Chain Rule", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/chain-rule", description: "Differentiate composite functions by decomposing outer and inner function layers.", oerIdea: "Gear-ratio rate multiplier visualization for nested functions." },
+            { id: "c6", label: "Implicit & Higher-Order", module: "Differentiation", bloom: "Analyze", skosUri: "iai:M1-900-1/implicit-higher-order", description: "Find dy/dx for implicitly defined curves and interpret second/higher-order derivatives.", oerIdea: "Related-rates conical tank and ladder slider simulation." },
+            { id: "c7", label: "MVT & Differentials", module: "Applications", bloom: "Analyze", skosUri: "iai:M1-900-1/mvt-differentials", description: "Apply Rolle's Theorem, the Mean Value Theorem, and linear approximation via differentials.", oerIdea: "Interactive secant-tangent parallel finder on curved intervals." },
+            { id: "c8", label: "Derivative Applications", module: "Applications", bloom: "Evaluate", skosUri: "iai:M1-900-1/derivative-applications", description: "Analyze extrema, concavity, curve sketching, and solve constrained optimization problems.", oerIdea: "Box-folding and fencing optimization sandbox with live area graph." },
+            { id: "c9", label: "Antiderivatives & Definite Integral", module: "Integration", bloom: "Understand", skosUri: "iai:M1-900-1/definite-integral", description: "Approximate net signed area using Riemann sums and find general antiderivatives.", oerIdea: "Left, right, midpoint, and trapezoid Riemann sum width adjuster." },
+            { id: "c10", label: "Fundamental Theorem of Calculus", module: "Integration", bloom: "Analyze", skosUri: "iai:M1-900-1/ftc", description: "Link differentiation and integration via FTC Parts 1 and 2 to evaluate definite integrals.", oerIdea: "Area-accumulation function plotter F(x) = integral from a to x." },
+            { id: "c11", label: "Area, Volume & Integral Apps", module: "Integration", bloom: "Create", skosUri: "iai:M1-900-1/integral-applications", description: "Model and compute area between curves, solids of revolution, and physical accumulation.", oerIdea: "3D washer/shell cross-section revolution previewer." }
           ],
           edges: [
             { source: "c1", target: "c2", label: "prerequisite" },
@@ -74,14 +90,14 @@
           "The first in a sequence of courses for majors in Computer Science, Mathematics, and Engineering. Introduces a disciplined approach to problem-solving and algorithm development, in addition to an introduction to procedural and data abstraction. Covers: selection, repetition, and sequence control structures; program design, testing, and debugging using good programming style; block-structured high-level programming languages; arrays, records, and files.",
         graph: {
           nodes: [
-            { id: "cs1", label: "Problem Solving & Algorithms", module: "Core Logic", bloom: "Understand", skosUri: "iai:CS-911/algorithms", description: "Decompose computational problems into step-by-step pseudocode and flowcharts.", oerIdea: "Interactive flowchart stepper for everyday decision tasks.", x: 80, y: 150 },
-            { id: "cs2", label: "Data Types, Variables & Sequence", module: "Core Logic", bloom: "Apply", skosUri: "iai:CS-911/sequence-variables", description: "Declare primitive data types, trace memory assignment, and write sequential I/O statements.", oerIdea: "Memory box visualizer showing variable assignment and type casting.", x: 320, y: 150 },
-            { id: "cs3", label: "Selection Control Structures", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/selection", description: "Implement boolean logic and branching via if/else and switch statements.", oerIdea: "Boolean truth-table gate tester with live branch highlighting.", x: 560, y: 80 },
-            { id: "cs4", label: "Repetition & Loops", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/repetition", description: "Construct definite and indefinite loops (for, while, do-while) and avoid off-by-one errors.", oerIdea: "Loop iteration trace table visualizer.", x: 560, y: 230 },
-            { id: "cs5", label: "Procedural Abstraction & Functions", module: "Abstraction", bloom: "Analyze", skosUri: "iai:CS-911/functions", description: "Design modular functions with parameters, return values, and block-level variable scope.", oerIdea: "Call-stack frame visualizer showing pass-by-value vs reference.", x: 820, y: 150 },
-            { id: "cs6", label: "Testing, Debugging & Style", module: "Engineering", bloom: "Evaluate", skosUri: "iai:CS-911/testing-debugging", description: "Apply unit test cases, trace runtime bugs, and enforce readable documentation standards.", oerIdea: "Interactive buggy-code clinic with breakpoint stepping.", x: 1060, y: 70 },
-            { id: "cs7", label: "Arrays & Data Abstraction", module: "Data Structures", bloom: "Apply", skosUri: "iai:CS-911/arrays", description: "Store, traverse, search, and sort indexed collections using 1D and 2D arrays.", oerIdea: "Array index pointer sandbox for linear search and selection sort.", x: 1060, y: 220 },
-            { id: "cs8", label: "Records (Structs) & File I/O", module: "Data Structures", bloom: "Create", skosUri: "iai:CS-911/records-files", description: "Combine heterogeneous fields into records and persist data using external text/binary files.", oerIdea: "CSV record parser and file stream state simulator.", x: 1320, y: 150 }
+            { id: "cs1", label: "Problem Solving & Algorithms", module: "Core Logic", bloom: "Understand", skosUri: "iai:CS-911/algorithms", description: "Decompose computational problems into step-by-step pseudocode and flowcharts.", oerIdea: "Interactive flowchart stepper for everyday decision tasks." },
+            { id: "cs2", label: "Data Types, Variables & Sequence", module: "Core Logic", bloom: "Apply", skosUri: "iai:CS-911/sequence-variables", description: "Declare primitive data types, trace memory assignment, and write sequential I/O statements.", oerIdea: "Memory box visualizer showing variable assignment and type casting." },
+            { id: "cs3", label: "Selection Control Structures", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/selection", description: "Implement boolean logic and branching via if/else and switch statements.", oerIdea: "Boolean truth-table gate tester with live branch highlighting." },
+            { id: "cs4", label: "Repetition & Loops", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/repetition", description: "Construct definite and indefinite loops (for, while, do-while) and avoid off-by-one errors.", oerIdea: "Loop iteration trace table visualizer." },
+            { id: "cs5", label: "Procedural Abstraction & Functions", module: "Abstraction", bloom: "Analyze", skosUri: "iai:CS-911/functions", description: "Design modular functions with parameters, return values, and block-level variable scope.", oerIdea: "Call-stack frame visualizer showing pass-by-value vs reference." },
+            { id: "cs6", label: "Testing, Debugging & Style", module: "Engineering", bloom: "Evaluate", skosUri: "iai:CS-911/testing-debugging", description: "Apply unit test cases, trace runtime bugs, and enforce readable documentation standards.", oerIdea: "Interactive buggy-code clinic with breakpoint stepping." },
+            { id: "cs7", label: "Arrays & Data Abstraction", module: "Data Structures", bloom: "Apply", skosUri: "iai:CS-911/arrays", description: "Store, traverse, search, and sort indexed collections using 1D and 2D arrays.", oerIdea: "Array index pointer sandbox for linear search and selection sort." },
+            { id: "cs8", label: "Records (Structs) & File I/O", module: "Data Structures", bloom: "Create", skosUri: "iai:CS-911/records-files", description: "Combine heterogeneous fields into records and persist data using external text/binary files.", oerIdea: "CSV record parser and file stream state simulator." }
           ],
           edges: [
             { source: "cs1", target: "cs2", label: "prerequisite" },
@@ -104,14 +120,14 @@
           "An introductory course for non-science majors covering the fundamental principles of biology. Topics include the scientific method, basic chemistry of life, cell structure and function, cellular energetics (photosynthesis and cellular respiration), cell division (mitosis and meiosis), Mendelian and molecular genetics, evolution by natural selection, and basic ecological principles.",
         graph: {
           nodes: [
-            { id: "b1", label: "Scientific Method & Nature of Science", module: "Foundations", bloom: "Understand", skosUri: "iai:S1-900/scientific-method", description: "Formulate testable hypotheses, identify control/experimental variables, and interpret empirical data.", oerIdea: "Virtual controlled experiment builder with sample-size noise.", x: 80, y: 140 },
-            { id: "b2", label: "Chemistry of Life & Macromolecules", module: "Molecular Basis", bloom: "Understand", skosUri: "iai:S1-900/chemistry-of-life", description: "Relate water properties, pH, and the four biological macromolecules to cellular roles.", oerIdea: "Interactive dehydration synthesis and hydrolysis builder.", x: 320, y: 140 },
-            { id: "b3", label: "Cell Structure & Membrane Transport", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cell-structure", description: "Compare prokaryotic/eukaryotic organelles and model passive vs. active membrane transport.", oerIdea: "Osmosis tonicity simulator (hypertonic, isotonic, hypotonic).", x: 560, y: 140 },
-            { id: "b4", label: "Cellular Energetics (ATP)", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cellular-energetics", description: "Trace energy flow through photosynthesis and cellular respiration.", oerIdea: "Light-intensity and CO2 rate adjuster for chloroplasts & mitochondria.", x: 820, y: 70 },
-            { id: "b5", label: "Cell Division: Mitosis & Meiosis", module: "Genetics", bloom: "Analyze", skosUri: "iai:S1-900/cell-division", description: "Contrast somatic cell replication (mitosis) with gamete formation and crossing over (meiosis).", oerIdea: "Interactive chromosome alignment and nondisjunction stepper.", x: 820, y: 220 },
-            { id: "b6", label: "Mendelian & Molecular Genetics", module: "Genetics", bloom: "Apply", skosUri: "iai:S1-900/genetics", description: "Predict inheritance via Punnett squares and trace DNA transcription and translation.", oerIdea: "Codon-to-amino-acid ribosome workbench with mutation tester.", x: 1080, y: 150 },
-            { id: "b7", label: "Evolution by Natural Selection", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/evolution", description: "Explain how genetic variation and differential reproduction drive adaptation and speciation.", oerIdea: "Peppered moth / antibiotic resistance allele frequency simulator.", x: 1340, y: 90 },
-            { id: "b8", label: "Ecological Principles & Ecosystems", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/ecology", description: "Analyze trophic energy pyramids, nutrient cycling, and population dynamics.", oerIdea: "Predator-prey Lotka-Volterra population balance sandbox.", x: 1340, y: 220 }
+            { id: "b1", label: "Scientific Method & Nature of Science", module: "Foundations", bloom: "Understand", skosUri: "iai:S1-900/scientific-method", description: "Formulate testable hypotheses, identify control/experimental variables, and interpret empirical data.", oerIdea: "Virtual controlled experiment builder with sample-size noise." },
+            { id: "b2", label: "Chemistry of Life & Macromolecules", module: "Molecular Basis", bloom: "Understand", skosUri: "iai:S1-900/chemistry-of-life", description: "Relate water properties, pH, and the four biological macromolecules to cellular roles.", oerIdea: "Interactive dehydration synthesis and hydrolysis builder." },
+            { id: "b3", label: "Cell Structure & Membrane Transport", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cell-structure", description: "Compare prokaryotic/eukaryotic organelles and model passive vs. active membrane transport.", oerIdea: "Osmosis tonicity simulator (hypertonic, isotonic, hypotonic)." },
+            { id: "b4", label: "Cellular Energetics (ATP)", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cellular-energetics", description: "Trace energy flow through photosynthesis and cellular respiration.", oerIdea: "Light-intensity and CO2 rate adjuster for chloroplasts & mitochondria." },
+            { id: "b5", label: "Cell Division: Mitosis & Meiosis", module: "Genetics", bloom: "Analyze", skosUri: "iai:S1-900/cell-division", description: "Contrast somatic cell replication (mitosis) with gamete formation and crossing over (meiosis).", oerIdea: "Interactive chromosome alignment and nondisjunction stepper." },
+            { id: "b6", label: "Mendelian & Molecular Genetics", module: "Genetics", bloom: "Apply", skosUri: "iai:S1-900/genetics", description: "Predict inheritance via Punnett squares and trace DNA transcription and translation.", oerIdea: "Codon-to-amino-acid ribosome workbench with mutation tester." },
+            { id: "b7", label: "Evolution by Natural Selection", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/evolution", description: "Explain how genetic variation and differential reproduction drive adaptation and speciation.", oerIdea: "Peppered moth / antibiotic resistance allele frequency simulator." },
+            { id: "b8", label: "Ecological Principles & Ecosystems", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/ecology", description: "Analyze trophic energy pyramids, nutrient cycling, and population dynamics.", oerIdea: "Predator-prey Lotka-Volterra population balance sandbox." }
           ],
           edges: [
             { source: "b1", target: "b2", label: "prerequisite" },
@@ -190,9 +206,17 @@
       }
     };
 
-    function computeAcyclicLayout(nodes, edges) {
+    function estimateNodeHeight(node) {
+      const labelLen = (node.label || "").length;
+      const metaLen = ((node.module || "") + " • " + (node.bloom || "")).length;
+      const labelLines = Math.max(1, Math.ceil(labelLen / 22));
+      const metaLines = metaLen > 27 ? 2 : 1;
+      return Math.max(82, 24 + metaLines * 14 + labelLines * 17 + 12);
+    }
+
+    function computeAcyclicLayout(nodes, edges, targetViewportWidth = 960) {
       if (!nodes.length) return { nodes: [], edges: [] };
-      const nodeMap = new Map(nodes.map((n) => [n.id, { ...n }]));
+      const nodeMap = new Map(nodes.map((n) => [n.id, { ...n, height: estimateNodeHeight(n) }]));
       const validEdges = [];
       const adj = new Map(nodes.map((n) => [n.id, []]));
 
@@ -246,34 +270,71 @@
       });
 
       const sortedCols = Array.from(columns.keys()).sort((a, b) => a - b);
-      const COL_WIDTH = 270;
-      const ROW_HEIGHT = 135;
+      const COL_GAP = 54;
+      const COL_PITCH = NODE_WIDTH + COL_GAP;
+      const ROW_VERTICAL_GAP = 22;
+      const BAND_GAP = 56;
+      const LEFT_MARGIN = 36;
+      const TOP_MARGIN = 32;
 
+      // Determine how many columns comfortably fit across the visible canvas before wrapping to a new row band
+      const usableW = Math.max(520, targetViewportWidth - LEFT_MARGIN * 2);
+      const maxColsPerBand = Math.max(2, Math.min(5, Math.floor((usableW + COL_GAP) / COL_PITCH)));
+
+      // First sort nodes inside each column by parent order
+      const tempOrderY = new Map();
       sortedCols.forEach((colIdx) => {
         const colNodes = columns.get(colIdx);
         if (colIdx > 0) {
           colNodes.sort((a, b) => {
-            const parentsA = validEdges.filter((e) => e.target === a).map((e) => nodeMap.get(e.source)?.y ?? 0);
-            const parentsB = validEdges.filter((e) => e.target === b).map((e) => nodeMap.get(e.source)?.y ?? 0);
+            const parentsA = validEdges.filter((e) => e.target === a).map((e) => tempOrderY.get(e.source) ?? 0);
+            const parentsB = validEdges.filter((e) => e.target === b).map((e) => tempOrderY.get(e.source) ?? 0);
             const avgA = parentsA.length ? parentsA.reduce((s, v) => s + v, 0) / parentsA.length : 0;
             const avgB = parentsB.length ? parentsB.reduce((s, v) => s + v, 0) / parentsB.length : 0;
             return avgA - avgB;
           });
         }
-        const totalHeight = (colNodes.length - 1) * ROW_HEIGHT;
-        const startY = Math.max(60, 240 - totalHeight / 2);
-        colNodes.forEach((id, rowIdx) => {
-          const node = nodeMap.get(id);
-          node.x = 70 + colIdx * COL_WIDTH;
-          node.y = startY + rowIdx * ROW_HEIGHT;
-          node.rank = colIdx;
+        colNodes.forEach((id, idx) => tempOrderY.set(id, idx * 100));
+      });
+
+      // Group columns into wrapped horizontal bands
+      const bands = [];
+      for (let i = 0; i < sortedCols.length; i += maxColsPerBand) {
+        bands.push(sortedCols.slice(i, i + maxColsPerBand));
+      }
+
+      let currentBandTop = TOP_MARGIN;
+      bands.forEach((bandCols, bandIdx) => {
+        // Compute total stack height for each column in this band
+        const colHeights = bandCols.map((colIdx) => {
+          const ids = columns.get(colIdx);
+          const sumH = ids.reduce((acc, id) => acc + (nodeMap.get(id)?.height || 86), 0);
+          return sumH + Math.max(0, ids.length - 1) * ROW_VERTICAL_GAP;
         });
+        const maxBandHeight = Math.max(110, ...colHeights);
+
+        bandCols.forEach((colIdx, localColPos) => {
+          const ids = columns.get(colIdx);
+          const thisColH = colHeights[localColPos];
+          let cursorY = currentBandTop + (maxBandHeight - thisColH) / 2;
+
+          ids.forEach((id) => {
+            const node = nodeMap.get(id);
+            node.x = LEFT_MARGIN + localColPos * COL_PITCH;
+            node.y = Math.round(cursorY);
+            node.rank = colIdx;
+            node.band = bandIdx;
+            cursorY += node.height + ROW_VERTICAL_GAP;
+          });
+        });
+
+        currentBandTop += maxBandHeight + BAND_GAP;
       });
 
       return { nodes: Array.from(nodeMap.values()), edges: validEdges };
     }
 
-    function parseDescriptionLocally(code, title, description) {
+    function parseDescriptionLocally(code, title, description, viewportWidth) {
       const cleaned = description
         .replace(/Topics include\s*\(but are not limited to\)\s*the following:/gi, "")
         .replace(/Covers:/gi, ";")
@@ -295,7 +356,7 @@
       const slugBase = (code || "IAI-COURSE").replace(/\s+/g, "-");
 
       const nodes = parts.map((part, idx) => {
-        const label = part.length > 42 ? part.slice(0, 39) + "..." : part.charAt(0).toUpperCase() + part.slice(1);
+        const label = part.length > 58 ? part.slice(0, 55) + "..." : part.charAt(0).toUpperCase() + part.slice(1);
         const modNum = Math.floor(idx / Math.max(1, Math.ceil(parts.length / 3))) + 1;
         return {
           id: "n" + (idx + 1),
@@ -315,7 +376,7 @@
           edges.push({ source: nodes[i - 2].id, target: nodes[i].id, label: "prerequisite" });
         }
       }
-      return computeAcyclicLayout(nodes, edges);
+      return computeAcyclicLayout(nodes, edges, viewportWidth);
     }
 
     function generateSkosJsonLd(meta, graph) {
@@ -590,14 +651,24 @@
       const [courseTitle, setCourseTitle] = useState(IAI_PRESETS["M1 900-1"].title);
       const [courseDescription, setCourseDescription] = useState(IAI_PRESETS["M1 900-1"].description);
 
+      const canvasContainerRef = useRef(null);
+      const [canvasViewport, setCanvasViewport] = useState(() => ({
+        width: typeof window !== "undefined" ? Math.max(540, window.innerWidth - 710) : 820,
+        height: typeof window !== "undefined" ? Math.max(460, window.innerHeight - 110) : 640
+      }));
+
       const [graph, setGraph] = useState(() =>
-        computeAcyclicLayout(IAI_PRESETS["M1 900-1"].graph.nodes, IAI_PRESETS["M1 900-1"].graph.edges)
+        computeAcyclicLayout(
+          IAI_PRESETS["M1 900-1"].graph.nodes,
+          IAI_PRESETS["M1 900-1"].graph.edges,
+          typeof window !== "undefined" ? Math.max(540, window.innerWidth - 710) : 820
+        )
       );
       const [selectedNodeId, setSelectedNodeId] = useState("c1");
       const [colorMode, setColorMode] = useState("module");
       const [searchTerm, setSearchTerm] = useState("");
-      const [zoom, setZoom] = useState(0.88);
-      const [pan, setPan] = useState({ x: 10, y: 10 });
+      const [zoom, setZoom] = useState(0.95);
+      const [pan, setPan] = useState({ x: 0, y: 0 });
       const [isDragging, setIsDragging] = useState(false);
       const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
@@ -617,6 +688,8 @@
       const [apiKeyDraft, setApiKeyDraft] = useState(apiKey);
       const [keyTestStatus, setKeyTestStatus] = useState({ state: "idle", message: "" });
       const [isGenerating, setIsGenerating] = useState(false);
+      const [genStepIdx, setGenStepIdx] = useState(0);
+      const [genElapsedSec, setGenElapsedSec] = useState(0);
       const [statusBanner, setStatusBanner] = useState("");
 
       const [isEditingNode, setIsEditingNode] = useState(false);
@@ -653,6 +726,60 @@
       const [showExportModal, setShowExportModal] = useState(false);
       const [exportTab, setExportTab] = useState("skos");
       const [copiedExport, setCopiedExport] = useState(false);
+
+      const svgDimensions = useMemo(() => {
+        const maxX = Math.max(540, ...graph.nodes.map((n) => (n.x || 0) + NODE_WIDTH + 48));
+        const maxY = Math.max(420, ...graph.nodes.map((n) => (n.y || 0) + (n.height || 86) + 48));
+        return { width: maxX, height: maxY };
+      }, [graph.nodes]);
+
+      const fitGraphToViewport = (targetGraph = graph, vp = canvasViewport) => {
+        const gMaxX = Math.max(540, ...targetGraph.nodes.map((n) => (n.x || 0) + NODE_WIDTH + 48));
+        const gMaxY = Math.max(420, ...targetGraph.nodes.map((n) => (n.y || 0) + (n.height || 86) + 48));
+        const scaleX = (vp.width - 24) / gMaxX;
+        const scaleY = (vp.height - 24) / gMaxY;
+        const bestZoom = Math.max(0.55, Math.min(1.05, +Math.min(scaleX, scaleY).toFixed(2)));
+        setZoom(bestZoom);
+        setPan({ x: 0, y: 0 });
+      };
+
+      // Measure live canvas container and auto-wrap columns when container width changes
+      useEffect(() => {
+        const measure = () => {
+          if (!canvasContainerRef.current) return;
+          const rect = canvasContainerRef.current.getBoundingClientRect();
+          if (rect.width > 120 && rect.height > 120) {
+            setCanvasViewport({ width: rect.width, height: rect.height });
+            setGraph((prev) => {
+              const relaid = computeAcyclicLayout(prev.nodes, prev.edges, rect.width);
+              fitGraphToViewport(relaid, { width: rect.width, height: rect.height });
+              return relaid;
+            });
+          }
+        };
+        measure();
+        window.addEventListener("resize", measure);
+        return () => window.removeEventListener("resize", measure);
+      }, []);
+
+      useEffect(() => {
+        if (!isGenerating) {
+          setGenStepIdx(0);
+          setGenElapsedSec(0);
+          return;
+        }
+        const started = Date.now();
+        const stepTimer = setInterval(() => {
+          setGenStepIdx((prev) => (prev < GENERATION_STEPS.length - 1 ? prev + 1 : prev));
+        }, 1400);
+        const clockTimer = setInterval(() => {
+          setGenElapsedSec(+((Date.now() - started) / 1000).toFixed(1));
+        }, 100);
+        return () => {
+          clearInterval(stepTimer);
+          clearInterval(clockTimer);
+        };
+      }, [isGenerating]);
 
       const selectedNode = useMemo(
         () => graph.nodes.find((n) => n.id === selectedNodeId) || graph.nodes[0] || null,
@@ -701,7 +828,6 @@
 
       async function callGeminiJson(prompt, overrideKey) {
         const rawKey = overrideKey !== undefined ? overrideKey : apiKey;
-        // Keep periods (.) so Google's AQ.Ab8RN... keys stay valid
         const cleanKey = (rawKey || "").replace(/[^A-Za-z0-9_.\-]/g, "");
         if (!cleanKey) return null;
 
@@ -827,8 +953,9 @@
         setCourseCode(p.code);
         setCourseTitle(p.title);
         setCourseDescription(p.description);
-        const laidOut = computeAcyclicLayout(p.graph.nodes, p.graph.edges);
+        const laidOut = computeAcyclicLayout(p.graph.nodes, p.graph.edges, canvasViewport.width);
         setGraph(laidOut);
+        fitGraphToViewport(laidOut, canvasViewport);
         setSelectedNodeId(laidOut.nodes[0]?.id || "");
         setIsEditingNode(false);
         setStatusBanner("Loaded preset " + p.code + ": " + p.title);
@@ -836,6 +963,7 @@
 
       const handleGenerateGraph = async () => {
         if (!courseDescription.trim()) return;
+        setActiveTab("graph");
         setIsGenerating(true);
         setStatusBanner("");
         try {
@@ -855,16 +983,19 @@
                 id: n.id || "c" + (idx + 1),
                 skosUri: "iai:" + slug + "/" + (n.id || "c" + (idx + 1))
               }));
-              const laidOut = computeAcyclicLayout(enriched, parsed.edges || []);
+              const laidOut = computeAcyclicLayout(enriched, parsed.edges || [], canvasViewport.width);
               setGraph(laidOut);
+              fitGraphToViewport(laidOut, canvasViewport);
               setSelectedNodeId(laidOut.nodes[0]?.id || "");
               setStatusBanner("Generated acyclic knowledge graph via Gemini Live AI (" + result.modelUsed + ").");
               setIsGenerating(false);
               return;
             }
           }
-          const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription);
+          await new Promise((r) => setTimeout(r, 900));
+          const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription, canvasViewport.width);
           setGraph(localGraph);
+          fitGraphToViewport(localGraph, canvasViewport);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
           setStatusBanner(
             apiKey
@@ -872,8 +1003,9 @@
               : "Generated acyclic graph using built-in local parser (add a free personal @gmail.com Gemini API key for deep semantic extraction)."
           );
         } catch (err) {
-          const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription);
+          const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription, canvasViewport.width);
           setGraph(localGraph);
+          fitGraphToViewport(localGraph, canvasViewport);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
           setStatusBanner("Switched to local parser — " + err.message);
         } finally {
@@ -884,7 +1016,7 @@
       const handleSaveNodeEdit = () => {
         if (!editDraft) return;
         const updatedNodes = graph.nodes.map((n) => (n.id === editDraft.id ? editDraft : n));
-        setGraph(computeAcyclicLayout(updatedNodes, graph.edges));
+        setGraph(computeAcyclicLayout(updatedNodes, graph.edges, canvasViewport.width));
         setIsEditingNode(false);
       };
 
@@ -893,13 +1025,13 @@
         const exists = graph.edges.some((e) => e.source === newPrereqId && e.target === selectedNode.id);
         if (exists) return;
         const nextEdges = [...graph.edges, { source: newPrereqId, target: selectedNode.id, label: "prerequisite" }];
-        setGraph(computeAcyclicLayout(graph.nodes, nextEdges));
+        setGraph(computeAcyclicLayout(graph.nodes, nextEdges, canvasViewport.width));
         setNewPrereqId("");
       };
 
       const handleRemoveEdge = (src, tgt) => {
         const nextEdges = graph.edges.filter((e) => !(e.source === src && e.target === tgt));
-        setGraph(computeAcyclicLayout(graph.nodes, nextEdges));
+        setGraph(computeAcyclicLayout(graph.nodes, nextEdges, canvasViewport.width));
       };
 
       const handleAddNewNode = () => {
@@ -919,7 +1051,8 @@
         const nextEdges = newNodeForm.prereqId
           ? [...graph.edges, { source: newNodeForm.prereqId, target: newId, label: "prerequisite" }]
           : graph.edges;
-        setGraph(computeAcyclicLayout(nextNodes, nextEdges));
+        const relaid = computeAcyclicLayout(nextNodes, nextEdges, canvasViewport.width);
+        setGraph(relaid);
         setSelectedNodeId(newId);
         setShowAddNodeModal(false);
         setNewNodeForm({ label: "", module: "Foundations", bloom: "Apply", description: "", prereqId: "" });
@@ -929,7 +1062,7 @@
         if (!selectedNode || graph.nodes.length <= 1) return;
         const nextNodes = graph.nodes.filter((n) => n.id !== selectedNode.id);
         const nextEdges = graph.edges.filter((e) => e.source !== selectedNode.id && e.target !== selectedNode.id);
-        const laidOut = computeAcyclicLayout(nextNodes, nextEdges);
+        const laidOut = computeAcyclicLayout(nextNodes, nextEdges, canvasViewport.width);
         setGraph(laidOut);
         setSelectedNodeId(laidOut.nodes[0]?.id || "");
       };
@@ -1089,11 +1222,7 @@
         a.click();
       };
 
-      const svgDimensions = useMemo(() => {
-        const maxX = Math.max(900, ...graph.nodes.map((n) => (n.x || 0) + 260));
-        const maxY = Math.max(520, ...graph.nodes.map((n) => (n.y || 0) + 140));
-        return { width: maxX, height: maxY };
-      }, [graph.nodes]);
+      const progressPercent = Math.min(94, 18 + genStepIdx * 24 + Math.min(12, Math.floor(genElapsedSec * 2)));
 
       return (
         <div className="flex flex-col h-screen bg-slate-50 text-slate-900 overflow-hidden">
@@ -1164,7 +1293,7 @@
           </header>
 
           <div className="flex flex-1 overflow-hidden">
-            <aside className="w-80 bg-white border-r border-slate-200 flex flex-col shrink-0 overflow-y-auto p-4 gap-4">
+            <aside className="w-72 bg-white border-r border-slate-200 flex flex-col shrink-0 overflow-y-auto p-3.5 gap-3.5">
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   IAI Descriptor Presets
@@ -1174,8 +1303,9 @@
                     <button
                       key={k}
                       onClick={() => handleSelectPreset(k)}
+                      disabled={isGenerating}
                       className={
-                        "px-2 py-1.5 rounded-md text-xs font-semibold border text-center transition " +
+                        "px-2 py-1.5 rounded-md text-xs font-semibold border text-center transition disabled:opacity-50 " +
                         (selectedPresetKey === k
                           ? "bg-indigo-50 border-indigo-500 text-indigo-700"
                           : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100")
@@ -1214,7 +1344,7 @@
                     Paste IAI Course Description
                   </label>
                   <textarea
-                    rows={6}
+                    rows={5}
                     value={courseDescription}
                     onChange={(e) => setCourseDescription(e.target.value)}
                     className="w-full p-2.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-indigo-500 leading-relaxed"
@@ -1239,9 +1369,19 @@
                 <button
                   onClick={handleGenerateGraph}
                   disabled={isGenerating}
-                  className="w-full py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm transition"
+                  className="w-full py-2.5 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition flex items-center justify-center gap-2"
                 >
-                  {isGenerating ? "Building Acyclic Graph..." : "Generate Knowledge Graph"}
+                  {isGenerating ? (
+                    <>
+                      <svg className="animate-spin h-4 w-4 text-white" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                      </svg>
+                      <span>Thinking ({genElapsedSec.toFixed(1)}s)...</span>
+                    </>
+                  ) : (
+                    <span>Generate Knowledge Graph</span>
+                  )}
                 </button>
 
                 {statusBanner && (
@@ -1276,14 +1416,14 @@
 
             {activeTab === "graph" && (
               <main className="flex-1 flex flex-col relative bg-slate-100 overflow-hidden">
-                <div className="bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2 flex items-center justify-between gap-3 z-10">
+                <div className="bg-white/95 backdrop-blur border-b border-slate-200 px-3 py-2 flex items-center justify-between gap-2 z-10 flex-wrap">
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       placeholder="Filter concepts..."
-                      className="px-2.5 py-1 text-xs border border-slate-300 rounded-md w-44 focus:outline-none focus:border-indigo-500"
+                      className="px-2.5 py-1 text-xs border border-slate-300 rounded-md w-40 focus:outline-none focus:border-indigo-500"
                     />
                     <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
                       <button
@@ -1317,26 +1457,109 @@
                     <button
                       onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.1).toFixed(2)))}
                       className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-50"
+                      title="Zoom out"
                     >
                       -
                     </button>
-                    <span className="text-xs font-medium w-11 text-center">{Math.round(zoom * 100)}%</span>
+                    <span className="text-xs font-medium w-10 text-center">{Math.round(zoom * 100)}%</span>
                     <button
                       onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.1).toFixed(2)))}
                       className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-50"
+                      title="Zoom in"
                     >
                       +
                     </button>
                     <button
-                      onClick={() => { setZoom(0.88); setPan({ x: 10, y: 10 }); }}
-                      className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-medium hover:bg-slate-50"
+                      onClick={() => fitGraphToViewport(graph, canvasViewport)}
+                      className="px-2.5 py-1 rounded border border-indigo-300 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100"
+                      title="Fit entire wrapped graph inside visible screen"
                     >
-                      Reset
+                      Fit Screen
                     </button>
                   </div>
                 </div>
 
+                {isGenerating && (
+                  <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-[2px] z-20 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl border border-indigo-100 max-w-md w-full p-6 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center">
+                            <svg width="28" height="28" viewBox="0 0 36 36" fill="none">
+                              <line x1="7" y1="18" x2="18" y2="9" stroke="#6366f1" strokeWidth="2" className="animate-dash-flow" />
+                              <line x1="7" y1="18" x2="18" y2="27" stroke="#6366f1" strokeWidth="2" className="animate-dash-flow" />
+                              <line x1="18" y1="9" x2="29" y2="18" stroke="#10b981" strokeWidth="2" className="animate-dash-flow" />
+                              <line x1="18" y1="27" x2="29" y2="18" stroke="#10b981" strokeWidth="2" className="animate-dash-flow" />
+                              <circle cx="7" cy="18" r="3.5" fill="#4f46e5" className="animate-pulse" />
+                              <circle cx="18" cy="9" r="3.5" fill="#6366f1" className="animate-pulse" />
+                              <circle cx="18" cy="27" r="3.5" fill="#6366f1" className="animate-pulse" />
+                              <circle cx="29" cy="18" r="3.5" fill="#10b981" className="animate-pulse" />
+                            </svg>
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                                {apiKey ? "Gemini AI Thinking" : "Local Graph Engine"}
+                              </span>
+                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                                {genElapsedSec.toFixed(1)}s
+                              </span>
+                            </div>
+                            <h3 className="text-sm font-bold text-slate-900 mt-0.5">
+                              Constructing {courseCode || "IAI"} Knowledge Graph
+                            </h3>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-indigo-600 via-violet-500 to-emerald-500 transition-all duration-500 rounded-full"
+                          style={{ width: progressPercent + "%" }}
+                        />
+                      </div>
+
+                      <div className="space-y-2 pt-1">
+                        {GENERATION_STEPS.map((step, idx) => {
+                          const isDone = idx < genStepIdx;
+                          const isCurrent = idx === genStepIdx;
+                          return (
+                            <div
+                              key={idx}
+                              className={
+                                "flex items-start gap-2.5 p-2 rounded-lg text-xs transition " +
+                                (isCurrent
+                                  ? "bg-indigo-50/90 border border-indigo-200 text-indigo-950"
+                                  : isDone
+                                  ? "text-slate-500"
+                                  : "text-slate-400 opacity-60")
+                              }
+                            >
+                              <span className="mt-0.5 shrink-0 font-bold">
+                                {isDone ? (
+                                  <span className="text-emerald-600">✓</span>
+                                ) : isCurrent ? (
+                                  <span className="inline-block w-3 h-3 rounded-full border-2 border-indigo-600 border-t-transparent animate-spin" />
+                                ) : (
+                                  <span>○</span>
+                                )}
+                              </span>
+                              <div>
+                                <div className="font-semibold">{step.title}</div>
+                                {isCurrent && (
+                                  <div className="text-[11px] text-indigo-700 mt-0.5">{step.detail}</div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div
+                  ref={canvasContainerRef}
                   className="flex-1 overflow-auto cursor-grab active:cursor-grabbing relative"
                   onMouseDown={(e) => {
                     if (e.target.tagName === "svg" || e.target.tagName === "DIV") {
@@ -1372,19 +1595,36 @@
                         const src = graph.nodes.find((n) => n.id === e.source);
                         const tgt = graph.nodes.find((n) => n.id === e.target);
                         if (!src || !tgt) return null;
-                        const x1 = src.x + 210;
-                        const y1 = src.y + 42;
+                        const srcH = src.height || 86;
+                        const tgtH = tgt.height || 86;
+                        const x1 = src.x + NODE_WIDTH;
+                        const y1 = src.y + srcH / 2;
                         const x2 = tgt.x;
-                        const y2 = tgt.y + 42;
-                        const cx = (x1 + x2) / 2;
+                        const y2 = tgt.y + tgtH / 2;
                         const isHighlighted = lineageSet.has(src.id) && lineageSet.has(tgt.id);
+
+                        let pathD = "";
+                        if (tgt.x >= src.x + NODE_WIDTH - 10) {
+                          // Normal forward connection on the same wrapped row band
+                          const cx = (x1 + x2) / 2;
+                          pathD = "M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2;
+                        } else {
+                          // Wrapped row transition: route smoothly through the horizontal corridor between bands
+                          const midY = (src.y + srcH + tgt.y) / 2;
+                          pathD =
+                            "M " + x1 + " " + y1 +
+                            " C " + (x1 + 34) + " " + y1 + ", " + (x1 + 34) + " " + midY + ", " + ((x1 + x2) / 2) + " " + midY +
+                            " S " + (x2 - 34) + " " + y2 + ", " + x2 + " " + y2;
+                        }
+
                         return (
                           <path
                             key={i}
-                            d={"M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2}
+                            d={pathD}
                             fill="none"
                             stroke={isHighlighted ? "#4f46e5" : "#cbd5e1"}
                             strokeWidth={isHighlighted ? 2.5 : 1.75}
+                            strokeDasharray={tgt.x < src.x ? "5 4" : undefined}
                             markerEnd={isHighlighted ? "url(#arrow-active)" : "url(#arrow)"}
                           />
                         );
@@ -1394,6 +1634,7 @@
                         const isSelected = selectedNode?.id === n.id;
                         const inLineage = lineageSet.has(n.id);
                         const matchesSearch = !searchTerm || n.label.toLowerCase().includes(searchTerm.toLowerCase());
+                        const boxH = n.height || 86;
                         const palette =
                           colorMode === "bloom"
                             ? BLOOM_COLORS[n.bloom] || BLOOM_COLORS.Understand
@@ -1411,28 +1652,52 @@
                             style={{ cursor: "pointer", opacity: matchesSearch ? (inLineage ? 1 : 0.45) : 0.2 }}
                           >
                             <rect
-                              width="210"
-                              height="84"
+                              width={NODE_WIDTH}
+                              height={boxH}
                               rx="10"
                               fill={palette.bg}
                               stroke={isSelected ? "#4f46e5" : palette.border}
                               strokeWidth={isSelected ? 3 : 1.75}
                             />
-                            <text x="12" y="21" fontSize="10" fontWeight="700" fill={palette.text}>
-                              {n.module.toUpperCase()} • {n.bloom}
-                            </text>
-                            <foreignObject x="12" y="27" width="186" height="50">
+                            <foreignObject x="10" y="8" width={NODE_WIDTH - 20} height={boxH - 14}>
                               <div
                                 xmlns="[http://www.w3.org/1999/xhtml](http://www.w3.org/1999/xhtml)"
                                 style={{
-                                  fontSize: "12.5px",
-                                  fontWeight: "700",
-                                  color: "#0f172a",
-                                  lineHeight: "1.25",
-                                  overflow: "hidden"
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  gap: "4px",
+                                  width: "100%",
+                                  height: "100%",
+                                  boxSizing: "border-box"
                                 }}
                               >
-                                {n.label}
+                                <div
+                                  style={{
+                                    fontSize: "9.5px",
+                                    fontWeight: "700",
+                                    color: palette.text,
+                                    lineHeight: "1.2",
+                                    textTransform: "uppercase",
+                                    letterSpacing: "0.02em",
+                                    whiteSpace: "normal",
+                                    wordBreak: "break-word"
+                                  }}
+                                >
+                                  {n.module} • {n.bloom}
+                                </div>
+                                <div
+                                  style={{
+                                    fontSize: "12px",
+                                    fontWeight: "700",
+                                    color: "#0f172a",
+                                    lineHeight: "1.28",
+                                    whiteSpace: "normal",
+                                    wordBreak: "break-word",
+                                    overflowWrap: "anywhere"
+                                  }}
+                                >
+                                  {n.label}
+                                </div>
                               </div>
                             </foreignObject>
                           </g>
@@ -1758,7 +2023,7 @@
             )}
 
             {selectedNode && (
-              <aside className="w-96 bg-white border-l border-slate-200 flex flex-col shrink-0 overflow-hidden">
+              <aside className="w-80 xl:w-96 bg-white border-l border-slate-200 flex flex-col shrink-0 overflow-hidden">
                 <div className="flex border-b border-slate-200 bg-slate-50">
                   <button
                     onClick={() => setInspectorSubTab("details")}
@@ -1797,8 +2062,8 @@
                               Bloom: {selectedNode.bloom}
                             </span>
                           </div>
-                          <h2 className="text-base font-bold text-slate-900 mt-2">{selectedNode.label}</h2>
-                          <div className="text-[11px] font-mono text-slate-400 mt-0.5">{selectedNode.skosUri}</div>
+                          <h2 className="text-base font-bold text-slate-900 mt-2 break-words">{selectedNode.label}</h2>
+                          <div className="text-[11px] font-mono text-slate-400 mt-0.5 break-all">{selectedNode.skosUri}</div>
                         </div>
 
                         <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
