@@ -220,6 +220,13 @@
         audience: "Canvas Pages, GitHub Pages & Faculty Handouts",
         howToUse: "Open in any browser or embed inside Canvas/D2L to give students an interactive syllabus map, CC-licensed OER reading summaries, and aligned assessments in one self-contained page."
       },
+      pressbooks_xml: {
+        label: "Pressbooks XML (WXR)",
+        ext: "pressbooks.xml",
+        mime: "application/xml",
+        audience: "Pressbooks Open Publishing & Textbook Authoring",
+        howToUse: "In Pressbooks, open Tools -> Import -> WordPress / Pressbooks XML and upload this file to automatically create your book's Parts, Chapters, learning objectives, and CC attribution metadata."
+      },
       skos: {
         label: "W3C SKOS (JSON-LD)",
         ext: "skos.jsonld",
@@ -429,7 +436,6 @@
         getTagText(channel, "wp:author_display_name") ||
         "Pressbooks OER Author";
 
-      // Extract book-level license if present in postmeta
       let detectedLicense = "CC BY 4.0";
       const allMetas = Array.from(xmlDoc.getElementsByTagNameNS("*", "postmeta"));
       for (const pm of allMetas) {
@@ -482,6 +488,54 @@
       }
 
       return { bookTitle, sources: extracted };
+    }
+
+    function parseOerPageLocally(rawText, sourceUrl) {
+      const cleaned = rawText
+        .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/\r\n/g, "\n");
+
+      const lines = cleaned
+        .split("\n")
+        .map((l) => l.replace(/^#+\s*/, "").trim())
+        .filter((l) => l.length > 2 && !/^(skip to|menu|table of contents|previous|next|search|sign in|log in)/i.test(l));
+
+      let title = lines.find((l) => l.length >= 6 && l.length <= 105 && !/^http/i.test(l)) || "";
+      if (!title) {
+        try {
+          const u = new URL(sourceUrl);
+          title = u.hostname + " — OER Chapter";
+        } catch (e) {
+          title = "Imported OER Chapter";
+        }
+      }
+
+      let author = "OER Contributor";
+      try {
+        const host = new URL(sourceUrl).hostname.toLowerCase();
+        if (host.includes("openstax")) author = "OpenStax (Rice University)";
+        else if (host.includes("libretexts")) author = "LibreTexts OER Consortium";
+        else if (host.includes("pressbooks")) author = "Pressbooks OER Author";
+        else if (host.includes("oercommons")) author = "OER Commons Contributor";
+      } catch (e) {}
+
+      let license = "CC BY 4.0";
+      if (/cc\s*by-nc-sa/i.test(cleaned)) license = "CC BY-NC-SA 4.0";
+      else if (/cc\s*by-sa/i.test(cleaned)) license = "CC BY-SA 4.0";
+      else if (/cc\s*by-nc/i.test(cleaned)) license = "CC BY-NC 4.0";
+      else if (/cc0|public domain/i.test(cleaned)) license = "CC0 1.0 Public Domain";
+
+      const contentParas = lines.filter((l) => l.length > 35 && !/^http/i.test(l));
+      const content = (contentParas.length ? contentParas.join("\n\n") : lines.join("\n")).slice(0, 22000);
+
+      return {
+        title: title.slice(0, 110),
+        author,
+        license,
+        url: sourceUrl,
+        content
+      };
     }
 
     function parseIaiPageLocally(rawText, sourceUrl) {
@@ -717,6 +771,123 @@
         }
       });
       return results.sort((a, b) => b.score - a.score);
+    }
+
+    function escapeXml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+    }
+
+    function generatePressbooksWxrXml(meta, graph, oerSources) {
+      const nowIso = new Date().toISOString().replace("T", " ").slice(0, 19);
+      const modules = Array.from(new Set(graph.nodes.map((n) => n.module)));
+      const primaryLicense = oerSources?.[0]?.license || "CC BY 4.0";
+      const licenseSlug = primaryLicense.toLowerCase().includes("nc-sa")
+        ? "cc-by-nc-sa"
+        : primaryLicense.toLowerCase().includes("sa")
+        ? "cc-by-sa"
+        : primaryLicense.toLowerCase().includes("nc")
+        ? "cc-by-nc"
+        : "cc-by";
+
+      let postId = 100;
+      const partsXml = [];
+      const chaptersXml = [];
+
+      modules.forEach((mod, mIdx) => {
+        const partId = postId++;
+        const modSlug = mod.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        partsXml.push([
+          "    <item>",
+          "      <title>" + escapeXml(mod) + "</title>",
+          "      <wp:post_id>" + partId + "</wp:post_id>",
+          "      <wp:post_date>" + nowIso + "</wp:post_date>",
+          "      <wp:post_name>" + escapeXml(modSlug) + "</wp:post_name>",
+          "      <wp:status>publish</wp:status>",
+          "      <wp:menu_order>" + (mIdx + 1) + "</wp:menu_order>",
+          "      <wp:post_type>part</wp:post_type>",
+          "    </item>"
+        ].join("\n"));
+
+        const modNodes = graph.nodes.filter((n) => n.module === mod);
+        modNodes.forEach((n, cIdx) => {
+          const chId = postId++;
+          const chSlug = n.id.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+          const prereqs = graph.edges
+            .filter((e) => e.target === n.id)
+            .map((e) => graph.nodes.find((x) => x.id === e.source)?.label)
+            .filter(Boolean);
+          const matches = findMatchingOerExcerpts(n, oerSources);
+          const originBadge = n.origin === "subconcept" ? "Supporting Subconcept" : "Official IAI Outcome";
+
+          const htmlBody = [
+            "<div class=\"textbox learning-objectives\">",
+            "  <h3>" + escapeXml(originBadge) + " • Bloom Level: " + escapeXml(n.bloom) + "</h3>",
+            "  <p>" + escapeXml(n.description) + "</p>",
+            "  <p><strong>Prerequisites:</strong> " + escapeXml(prereqs.length ? prereqs.join(", ") : "None (Entry Concept)") + "</p>",
+            "</div>",
+            ...(matches.length
+              ? [
+                  "<h2>Aligned OER Reading Excerpt</h2>",
+                  "<blockquote>",
+                  "  <p>" + escapeXml(matches[0].excerpt) + "</p>",
+                  "  <footer>— " + escapeXml(matches[0].title) + " (" + escapeXml(matches[0].license) + ")</footer>",
+                  "</blockquote>"
+                ]
+              : []),
+            "<h2>Interactive Learning Activity</h2>",
+            "<p>" + escapeXml(n.oerIdea || "Concept check and applied problem solving for " + n.label + ".") + "</p>"
+          ].join("\n");
+
+          chaptersXml.push([
+            "    <item>",
+            "      <title>" + escapeXml(n.label) + "</title>",
+            "      <dc:creator><![CDATA[faculty]]></dc:creator>",
+            "      <content:encoded><![CDATA[\n" + htmlBody + "\n]]></content:encoded>",
+            "      <wp:post_id>" + chId + "</wp:post_id>",
+            "      <wp:post_date>" + nowIso + "</wp:post_date>",
+            "      <wp:post_name>" + escapeXml(chSlug) + "</wp:post_name>",
+            "      <wp:status>publish</wp:status>",
+            "      <wp:post_parent>" + partId + "</wp:post_parent>",
+            "      <wp:menu_order>" + (cIdx + 1) + "</wp:menu_order>",
+            "      <wp:post_type>chapter</wp:post_type>",
+            "      <wp:postmeta><wp:meta_key>pb_show_title</wp:meta_key><wp:meta_value><![CDATA[on]]></wp:meta_value></wp:postmeta>",
+            "      <wp:postmeta><wp:meta_key>pb_section_license</wp:meta_key><wp:meta_value><![CDATA[" + licenseSlug + "]]></wp:meta_value></wp:postmeta>",
+            "    </item>"
+          ].join("\n"));
+        });
+      });
+
+      return [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<rss version="2.0"',
+        '  xmlns:excerpt="[http://wordpress.org/export/1.2/excerpt/](http://wordpress.org/export/1.2/excerpt/)"',
+        '  xmlns:content="[http://purl.org/rss/1.0/modules/content/](http://purl.org/rss/1.0/modules/content/)"',
+        '  xmlns:dc="[http://purl.org/dc/elements/1.1/](http://purl.org/dc/elements/1.1/)"',
+        '  xmlns:wp="[http://wordpress.org/export/1.2/](http://wordpress.org/export/1.2/)">',
+        "  <channel>",
+        "    <title>" + escapeXml(meta.code + ": " + meta.title) + "</title>",
+        "    <description>" + escapeXml(meta.description) + "</description>",
+        "    <language>en-US</language>",
+        "    <wp:wxr_version>1.2</wp:wxr_version>",
+        "    <item>",
+        "      <title>Book Information</title>",
+        "      <wp:post_id>1</wp:post_id>",
+        "      <wp:status>publish</wp:status>",
+        "      <wp:post_type>metadata</wp:post_type>",
+        "      <wp:postmeta><wp:meta_key>pb_title</wp:meta_key><wp:meta_value><![CDATA[" + meta.code + ": " + meta.title + "]]></wp:meta_value></wp:postmeta>",
+        "      <wp:postmeta><wp:meta_key>pb_book_license</wp:meta_key><wp:meta_value><![CDATA[" + licenseSlug + "]]></wp:meta_value></wp:postmeta>",
+        "      <wp:postmeta><wp:meta_key>pb_about_50</wp:meta_key><wp:meta_value><![CDATA[" + meta.description + "]]></wp:meta_value></wp:postmeta>",
+        "    </item>",
+        ...partsXml,
+        ...chaptersXml,
+        "  </channel>",
+        "</rss>"
+      ].join("\n");
     }
 
     function generateSkosJsonLd(meta, graph) {
@@ -1401,6 +1572,8 @@
       const [courseDescription, setCourseDescription] = useState(saved?.courseDescription || initialPreset.description);
 
       const [oerSources, setOerSources] = useState(() => saved?.oerSources || SAMPLE_OER_SOURCES["M1 900-1"]);
+      const [oerUrlInput, setOerUrlInput] = useState("");
+      const [isFetchingOerUrl, setIsFetchingOerUrl] = useState(false);
       const [newOerForm, setNewOerForm] = useState({
         title: "",
         author: "",
@@ -1819,7 +1992,7 @@
         setShowApiModal(false);
         setShowWelcomeModal(false);
         if (trimmed) {
-          setStatusBanner("Gemini API key saved! Paste any IAI URL, course description, or Pressbooks XML.");
+          setStatusBanner("Gemini API key saved! Paste any IAI URL, OER chapter URL, or Pressbooks XML.");
         }
       };
 
@@ -1909,6 +2082,25 @@
         setStatusBanner("Loaded " + p.code + " (" + p.title + ") and synced all 5 studio stages.");
       };
 
+      async function fetchPageTextViaCorsProxy(targetUrl) {
+        let rawPageText = "";
+        try {
+          const jinaRes = await fetch(JINA_READER_PREFIX + targetUrl);
+          if (jinaRes.ok) {
+            rawPageText = await jinaRes.text();
+          }
+        } catch (e) {}
+
+        if (!rawPageText || rawPageText.length < 80) {
+          const aoRes = await fetch(ALLORIGINS_PROXY + encodeURIComponent(targetUrl));
+          if (aoRes.ok) {
+            const html = await aoRes.text();
+            rawPageText = stripHtmlToPlainText(html);
+          }
+        }
+        return rawPageText;
+      }
+
       // Fetch IAI / Course Descriptor from pasted URL via CORS reader proxy
       const handleFetchFromIaiUrl = async () => {
         const rawUrl = iaiUrlInput.trim();
@@ -1918,24 +2110,7 @@
         setStatusBanner("Fetching course descriptor from URL...");
 
         try {
-          let rawPageText = "";
-
-          // Attempt 1: Jina Reader (renders clean markdown text from URLs with CORS enabled)
-          try {
-            const jinaRes = await fetch(JINA_READER_PREFIX + normalizedUrl);
-            if (jinaRes.ok) {
-              rawPageText = await jinaRes.text();
-            }
-          } catch (e) {}
-
-          // Attempt 2: AllOrigins CORS proxy fallback + HTML text extraction
-          if (!rawPageText || rawPageText.length < 80) {
-            const aoRes = await fetch(ALLORIGINS_PROXY + encodeURIComponent(normalizedUrl));
-            if (aoRes.ok) {
-              const html = await aoRes.text();
-              rawPageText = stripHtmlToPlainText(html);
-            }
-          }
+          const rawPageText = await fetchPageTextViaCorsProxy(normalizedUrl);
 
           if (!rawPageText || rawPageText.length < 60) {
             throw new Error(
@@ -1966,7 +2141,6 @@
           setStatusBanner("Imported " + (extracted.code || "course") + " from URL. Generating Course Map...");
           setIsFetchingUrl(false);
 
-          // Automatically trigger graph generation using the freshly fetched descriptor!
           await runGraphGenerationWithInputs(
             extracted.code || "IAI COURSE",
             extracted.title || "Imported Course",
@@ -1975,6 +2149,63 @@
         } catch (err) {
           setIsFetchingUrl(false);
           setStatusBanner("URL Import note: " + err.message);
+        }
+      };
+
+      // Fetch OER Chapter / Textbook Page from pasted URL in Stage 2
+      const handleFetchOerFromUrl = async () => {
+        const rawUrl = oerUrlInput.trim();
+        if (!rawUrl) return;
+        const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : HTTPS + rawUrl;
+        setIsFetchingOerUrl(true);
+        setStatusBanner("Fetching OER chapter content from URL...");
+
+        try {
+          const rawPageText = await fetchPageTextViaCorsProxy(normalizedUrl);
+          if (!rawPageText || rawPageText.length < 60) {
+            throw new Error("Could not extract readable text from that OER URL. Try pasting the chapter text or uploading a Pressbooks XML file.");
+          }
+
+          let parsedOer = null;
+          if (apiKey) {
+            const prompt =
+              "Extract clean Open Educational Resource (OER) textbook chapter content and attribution metadata from this scraped webpage.\n" +
+              "URL: " + normalizedUrl + "\n" +
+              "Webpage Content:\n" + rawPageText.slice(0, 14000) + "\n" +
+              'Return JSON: { "title": "Book & Chapter Title", "author": "Author or OER Platform", "license": "CC BY 4.0 | CC BY-SA 4.0 | CC BY-NC 4.0 | CC BY-NC-SA 4.0", "content": "Clean instructional prose, definitions, and examples stripped of navigation menus" }';
+            const res = await callGeminiJson(prompt);
+            if (res?.data?.content && res.data.content.length > 40) {
+              parsedOer = {
+                title: res.data.title || "Imported OER Chapter",
+                author: res.data.author || "OER Contributor",
+                license: res.data.license || "CC BY 4.0",
+                url: normalizedUrl,
+                content: res.data.content.slice(0, 22000)
+              };
+            }
+          }
+
+          if (!parsedOer) {
+            parsedOer = parseOerPageLocally(rawPageText, normalizedUrl);
+          }
+
+          const newSource = {
+            id: "oer_url_" + Date.now().toString(36),
+            ...parsedOer
+          };
+          const updatedSources = [newSource, ...oerSources];
+          setOerSources(updatedSources);
+          setOerUrlInput("");
+          syncDownstreamStages(courseCode, courseTitle, graph, updatedSources, {
+            code: targetCourseCode,
+            title: targetCourseTitle,
+            description: targetCourseDesc
+          });
+          setStatusBanner("Imported OER chapter \"" + newSource.title + "\" from URL and synced all stages!");
+        } catch (err) {
+          setStatusBanner("OER URL fetch note: " + err.message);
+        } finally {
+          setIsFetchingOerUrl(false);
         }
       };
 
@@ -2398,6 +2629,7 @@
       const exportContent = useMemo(() => {
         const meta = { code: courseCode, title: courseTitle, description: courseDescription };
         if (exportTab === "oer_bundle") return generateOerCourseBundleHtml(meta, graph, oerSources);
+        if (exportTab === "pressbooks_xml") return generatePressbooksWxrXml(meta, graph, oerSources);
         if (exportTab === "skos") return generateSkosJsonLd(meta, graph);
         if (exportTab === "mermaid") return generateMermaid(meta, graph);
         if (exportTab === "skill") return generateAgentSkillMd(meta, graph, oerSources);
@@ -2633,7 +2865,7 @@
                     onClick={() => setActiveTab("identify")}
                     className="text-[11px] font-bold text-indigo-700 hover:underline"
                   >
-                    + Add Text / XML
+                    + Add URL / XML
                   </button>
                 </div>
                 <div className="text-xs text-indigo-950">
@@ -3041,7 +3273,7 @@
               </main>
             )}
 
-            {/* STAGE 2: ALIGN OER TEXTBOOK CONTENT & PRESSBOOKS XML */}
+            {/* STAGE 2: ALIGN OER TEXTBOOK CONTENT, URL FETCH & PRESSBOOKS XML */}
             {activeTab === "identify" && (
               <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
                 <div className="max-w-4xl mx-auto space-y-5">
@@ -3055,7 +3287,7 @@
                           Adopt & Map OER Textbook Chapters to {courseCode} ({courseTitle})
                         </h2>
                         <p className="text-xs text-slate-600 mt-1">
-                          Upload a <strong>Pressbooks XML (.xml)</strong> book export to auto-import all chapters with license metadata, upload <code className="bg-slate-100 px-1 rounded">.txt</code>/<code className="bg-slate-100 px-1 rounded">.md</code> files, or paste OpenStax/LibreTexts passages below.
+                          Fetch any OpenStax / LibreTexts / Pressbooks web chapter by <strong>URL</strong>, upload a <strong>Pressbooks XML (.xml)</strong> book export, or paste chapter text below.
                         </p>
                       </div>
                       <div className="flex items-center gap-2 flex-wrap">
@@ -3084,6 +3316,31 @@
                           className="px-3 py-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold"
                         >
                           Upload .txt / .md
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Fetch OER Chapter from URL */}
+                    <div className="bg-indigo-50/70 border border-indigo-200 rounded-lg p-3 space-y-1.5">
+                      <label className="block text-[11px] font-bold uppercase tracking-wider text-indigo-900">
+                        Import OER Chapter Directly From URL (OpenStax, LibreTexts, Pressbooks)
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="url"
+                          value={oerUrlInput}
+                          onChange={(e) => setOerUrlInput(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter") handleFetchOerFromUrl(); }}
+                          placeholder="Paste OpenStax, LibreTexts, or Pressbooks chapter URL..."
+                          className="flex-1 min-w-0 px-3 py-1.5 text-xs border border-indigo-300 rounded-md bg-white focus:outline-none focus:border-indigo-600"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleFetchOerFromUrl}
+                          disabled={!oerUrlInput.trim() || isFetchingOerUrl}
+                          className="px-3.5 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shrink-0 shadow-sm"
+                        >
+                          {isFetchingOerUrl ? "Fetching Chapter..." : "Fetch OER"}
                         </button>
                       </div>
                     </div>
@@ -3221,7 +3478,7 @@
                     </h3>
                     {oerSources.length === 0 ? (
                       <div className="bg-white border border-dashed border-slate-300 rounded-xl p-6 text-center text-xs text-slate-500">
-                        No OER textbook chapters ingested for <strong>{courseCode}</strong> yet. Upload a Pressbooks XML file or paste a chapter above to ground your syllabus and assessments.
+                        No OER textbook chapters ingested for <strong>{courseCode}</strong> yet. Fetch an OER URL, upload a Pressbooks XML file, or paste a chapter above.
                       </div>
                     ) : (
                       oerSources.map((src) => (
@@ -3236,6 +3493,14 @@
                               </div>
                               <div className="text-xs text-slate-500 mt-0.5">
                                 Attribution: {src.author}
+                                {src.url ? (
+                                  <span>
+                                    {" • "}
+                                    <a href={src.url} target="_blank" rel="noreferrer" className="text-indigo-600 hover:underline">
+                                      Source Link ↗
+                                    </a>
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
                             <button
@@ -4245,7 +4510,7 @@
                 <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                   <div>
                     <h3 className="text-base font-bold text-slate-900">Build & Export OER Course Package</h3>
-                    <p className="text-xs text-slate-500">Export your complete CC-licensed OER course bundle, Canvas LMS manifest, or W3C SKOS linked data.</p>
+                    <p className="text-xs text-slate-500">Export your complete CC-licensed OER course bundle, Pressbooks XML shell, Canvas LMS manifest, or W3C SKOS linked data.</p>
                   </div>
                   <button onClick={() => setShowExportModal(false)} className="text-slate-400 hover:text-slate-700 font-bold text-lg">
                     ×
