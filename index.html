@@ -14,13 +14,6 @@
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-    @keyframes dashFlow {
-      to { stroke-dashoffset: -24; }
-    }
-    .animate-dash-flow {
-      stroke-dasharray: 6 6;
-      animation: dashFlow 0.9s linear infinite;
-    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900">
@@ -32,15 +25,15 @@
     const HTTPS = "https:" + "//";
     const GEMINI_BASE_URL = HTTPS + "generativelanguage.googleapis.com/v1beta/models";
     const AI_STUDIO_KEY_URL = HTTPS + "aistudio.google.com/apikey";
-    const STORAGE_KEY = "iai_oer_studio_workspace_v2";
+    const STORAGE_KEY = "iai_oer_studio_workspace_v3";
 
-    const NODE_WIDTH = 200;
+    const NODE_WIDTH = 208;
 
     const GENERATION_STEPS = [
-      { title: "Reading IAI Course Descriptor", detail: "Tokenizing learning outcomes and statewide articulation scope..." },
-      { title: "Extracting Core Concepts & Bloom Levels", detail: "Assigning cognitive rigor and W3C SKOS identifiers..." },
-      { title: "Inferring Prerequisite Dependencies", detail: "Linking foundational concepts to downstream competencies..." },
-      { title: "Verifying Acyclic DAG Topology", detail: "Eliminating circular references and fitting serpentine tier flow..." }
+      { title: "Reading IAI Course Descriptor", detail: "Tokenizing statewide articulation outcomes..." },
+      { title: "Extracting IAI Core Nodes & Granular Subconcepts", detail: "Tagging official IAI outcomes vs. supporting subconcepts..." },
+      { title: "Inferring Prerequisite Dependencies", detail: "Linking foundational subconcepts into parent IAI competencies..." },
+      { title: "Syncing Syllabus, Assessments & Transfer Stages", detail: "Updating all downstream course-building stages..." }
     ];
 
     const SAMPLE_OER_SOURCES = {
@@ -83,29 +76,37 @@
       "M1 900-1": {
         code: "IAI M1 900-1",
         title: "Calculus I",
-        credits: "4-5 Semester Credits",
+        nextCourse: {
+          code: "IAI M1 900-2",
+          title: "Calculus II",
+          description: "Topics include applications of integration, techniques of integration (integration by parts, trigonometric substitution, partial fractions), improper integrals, indeterminate forms and L'Hopital's rule, infinite sequences and series, Taylor and Maclaurin series, parametric equations, and polar coordinates."
+        },
         description:
           "Topics include (but are not limited to) the following: limits and continuity; definition of derivative, rate of change, slope; derivatives of polynomial and rational functions; the chain rule; implicit differentials; approximation by differentials; higher order derivatives; Rolle's Theorem and mean value theorem; applications of the derivative; anti-derivative; the definite integral; the fundamental theorem of calculus; area, volume, other applications of the integral; the calculus of the trigonometric functions; logarithmic and exponential functions.",
         graph: {
           nodes: [
-            { id: "c1", label: "Limits & Continuity", module: "Foundations", bloom: "Understand", skosUri: "iai:M1-900-1/limits-continuity", description: "Evaluate one-sided and two-sided limits algebraically and graphically, and determine continuity at a point and on intervals.", oerIdea: "Interactive epsilon-delta slider and removable discontinuity explorer." },
-            { id: "c2", label: "Definition of Derivative", module: "Differentiation", bloom: "Understand", skosUri: "iai:M1-900-1/derivative-definition", description: "Connect secant slopes and instantaneous rates of change via the limit definition of the derivative.", oerIdea: "Zoom-in tangent line local linearity micro-simulation." },
-            { id: "c3", label: "Polynomial & Rational Rules", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/poly-rational-rules", description: "Compute derivatives using power, product, and quotient rules for polynomial and rational expressions.", oerIdea: "Step-by-step derivative rule matcher and practice generator." },
-            { id: "c4", label: "Trig, Log & Exp Calculus", module: "Transcendentals", bloom: "Apply", skosUri: "iai:M1-900-1/transcendental-calculus", description: "Differentiate and integrate trigonometric, inverse trigonometric, exponential, and logarithmic functions.", oerIdea: "Visual unit-circle derivative comparison for sin(x) and cos(x)." },
-            { id: "c5", label: "The Chain Rule", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/chain-rule", description: "Differentiate composite functions by decomposing outer and inner function layers.", oerIdea: "Gear-ratio rate multiplier visualization for nested functions." },
-            { id: "c6", label: "Implicit & Higher-Order", module: "Differentiation", bloom: "Analyze", skosUri: "iai:M1-900-1/implicit-higher-order", description: "Find dy/dx for implicitly defined curves and interpret second/higher-order derivatives.", oerIdea: "Related-rates conical tank and ladder slider simulation." },
-            { id: "c7", label: "MVT & Differentials", module: "Applications", bloom: "Analyze", skosUri: "iai:M1-900-1/mvt-differentials", description: "Apply Rolle's Theorem, the Mean Value Theorem, and linear approximation via differentials.", oerIdea: "Interactive secant-tangent parallel finder on curved intervals." },
-            { id: "c8", label: "Derivative Applications", module: "Applications", bloom: "Evaluate", skosUri: "iai:M1-900-1/derivative-applications", description: "Analyze extrema, concavity, curve sketching, and solve constrained optimization problems.", oerIdea: "Box-folding and fencing optimization sandbox with live area graph." },
-            { id: "c9", label: "Antiderivatives & Definite Integral", module: "Integration", bloom: "Understand", skosUri: "iai:M1-900-1/definite-integral", description: "Approximate net signed area using Riemann sums and find general antiderivatives.", oerIdea: "Left, right, midpoint, and trapezoid Riemann sum width adjuster." },
-            { id: "c10", label: "Fundamental Theorem of Calculus", module: "Integration", bloom: "Analyze", skosUri: "iai:M1-900-1/ftc", description: "Link differentiation and integration via FTC Parts 1 and 2 to evaluate definite integrals.", oerIdea: "Area-accumulation function plotter F(x) = integral from a to x." },
-            { id: "c11", label: "Area, Volume & Integral Apps", module: "Integration", bloom: "Create", skosUri: "iai:M1-900-1/integral-applications", description: "Model and compute area between curves, solids of revolution, and physical accumulation.", oerIdea: "3D washer/shell cross-section revolution previewer." }
+            { id: "c1_sub", origin: "subconcept", parentIaiId: "c1", label: "One-Sided Limits & Indeterminate Forms", module: "Foundations", bloom: "Understand", skosUri: "iai:M1-900-1/sub/one-sided-limits", description: "Evaluate left- and right-hand limits graphically and algebraically using factoring and conjugates.", oerIdea: "Interactive removable discontinuity slider." },
+            { id: "c1", origin: "iai", label: "Limits & Continuity", module: "Foundations", bloom: "Understand", skosUri: "iai:M1-900-1/limits-continuity", description: "Evaluate one-sided and two-sided limits algebraically and graphically, and determine continuity at a point and on intervals.", oerIdea: "Interactive epsilon-delta slider and removable discontinuity explorer." },
+            { id: "c2", origin: "iai", label: "Definition of Derivative", module: "Differentiation", bloom: "Understand", skosUri: "iai:M1-900-1/derivative-definition", description: "Connect secant slopes and instantaneous rates of change via the limit definition of the derivative.", oerIdea: "Zoom-in tangent line local linearity micro-simulation." },
+            { id: "c3", origin: "iai", label: "Polynomial & Rational Rules", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/poly-rational-rules", description: "Compute derivatives using power, product, and quotient rules for polynomial and rational expressions.", oerIdea: "Step-by-step derivative rule matcher and practice generator." },
+            { id: "c4", origin: "iai", label: "Trig, Log & Exp Calculus", module: "Transcendentals", bloom: "Apply", skosUri: "iai:M1-900-1/transcendental-calculus", description: "Differentiate and integrate trigonometric, inverse trigonometric, exponential, and logarithmic functions.", oerIdea: "Visual unit-circle derivative comparison for sin(x) and cos(x)." },
+            { id: "c5_sub", origin: "subconcept", parentIaiId: "c5", label: "Composite Function Decomposition", module: "Differentiation", bloom: "Understand", skosUri: "iai:M1-900-1/sub/composite-decomposition", description: "Identify outer f(u) and inner g(x) layers in nested algebraic and transcendental expressions.", oerIdea: "Function machine layer peeler." },
+            { id: "c5", origin: "iai", label: "The Chain Rule", module: "Differentiation", bloom: "Apply", skosUri: "iai:M1-900-1/chain-rule", description: "Differentiate composite functions by decomposing outer and inner function layers.", oerIdea: "Gear-ratio rate multiplier visualization for nested functions." },
+            { id: "c6", origin: "iai", label: "Implicit & Higher-Order", module: "Differentiation", bloom: "Analyze", skosUri: "iai:M1-900-1/implicit-higher-order", description: "Find dy/dx for implicitly defined curves and interpret second/higher-order derivatives.", oerIdea: "Related-rates conical tank and ladder slider simulation." },
+            { id: "c7", origin: "iai", label: "MVT & Differentials", module: "Applications", bloom: "Analyze", skosUri: "iai:M1-900-1/mvt-differentials", description: "Apply Rolle's Theorem, the Mean Value Theorem, and linear approximation via differentials.", oerIdea: "Interactive secant-tangent parallel finder on curved intervals." },
+            { id: "c8", origin: "iai", label: "Derivative Applications", module: "Applications", bloom: "Evaluate", skosUri: "iai:M1-900-1/derivative-applications", description: "Analyze extrema, concavity, curve sketching, and solve constrained optimization problems.", oerIdea: "Box-folding and fencing optimization sandbox with live area graph." },
+            { id: "c9", origin: "iai", label: "Antiderivatives & Definite Integral", module: "Integration", bloom: "Understand", skosUri: "iai:M1-900-1/definite-integral", description: "Approximate net signed area using Riemann sums and find general antiderivatives.", oerIdea: "Left, right, midpoint, and trapezoid Riemann sum width adjuster." },
+            { id: "c10", origin: "iai", label: "Fundamental Theorem of Calculus", module: "Integration", bloom: "Analyze", skosUri: "iai:M1-900-1/ftc", description: "Link differentiation and integration via FTC Parts 1 and 2 to evaluate definite integrals.", oerIdea: "Area-accumulation function plotter F(x) = integral from a to x." },
+            { id: "c11", origin: "iai", label: "Area, Volume & Integral Apps", module: "Integration", bloom: "Create", skosUri: "iai:M1-900-1/integral-applications", description: "Model and compute area between curves, solids of revolution, and physical accumulation.", oerIdea: "3D washer/shell cross-section revolution previewer." }
           ],
           edges: [
+            { source: "c1_sub", target: "c1", label: "prerequisite" },
             { source: "c1", target: "c2", label: "prerequisite" },
             { source: "c2", target: "c3", label: "prerequisite" },
             { source: "c2", target: "c4", label: "prerequisite" },
-            { source: "c3", target: "c5", label: "prerequisite" },
-            { source: "c4", target: "c5", label: "prerequisite" },
+            { source: "c3", target: "c5_sub", label: "prerequisite" },
+            { source: "c4", target: "c5_sub", label: "prerequisite" },
+            { source: "c5_sub", target: "c5", label: "prerequisite" },
             { source: "c5", target: "c6", label: "prerequisite" },
             { source: "c3", target: "c7", label: "prerequisite" },
             { source: "c6", target: "c8", label: "prerequisite" },
@@ -121,23 +122,29 @@
       "CS 911": {
         code: "IAI CS 911",
         title: "Computer Science I",
-        credits: "3-4 Semester Credits",
+        nextCourse: {
+          code: "IAI CS 912",
+          title: "Computer Science II",
+          description: "Continuation of CS 911 covering object-oriented design, recursion, dynamic memory allocation, linked lists, stacks, queues, trees, searching and sorting algorithms, and algorithmic complexity analysis."
+        },
         description:
           "The first in a sequence of courses for majors in Computer Science, Mathematics, and Engineering. Introduces a disciplined approach to problem-solving and algorithm development, in addition to an introduction to procedural and data abstraction. Covers: selection, repetition, and sequence control structures; program design, testing, and debugging using good programming style; block-structured high-level programming languages; arrays, records, and files.",
         graph: {
           nodes: [
-            { id: "cs1", label: "Problem Solving & Algorithms", module: "Core Logic", bloom: "Understand", skosUri: "iai:CS-911/algorithms", description: "Decompose computational problems into step-by-step pseudocode and flowcharts.", oerIdea: "Interactive flowchart stepper for everyday decision tasks." },
-            { id: "cs2", label: "Data Types, Variables & Sequence", module: "Core Logic", bloom: "Apply", skosUri: "iai:CS-911/sequence-variables", description: "Declare primitive data types, trace memory assignment, and write sequential I/O statements.", oerIdea: "Memory box visualizer showing variable assignment and type casting." },
-            { id: "cs3", label: "Selection Control Structures", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/selection", description: "Implement boolean logic and branching via if/else and switch statements.", oerIdea: "Boolean truth-table gate tester with live branch highlighting." },
-            { id: "cs4", label: "Repetition & Loops", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/repetition", description: "Construct definite and indefinite loops (for, while, do-while) and avoid off-by-one errors.", oerIdea: "Loop iteration trace table visualizer." },
-            { id: "cs5", label: "Procedural Abstraction & Functions", module: "Abstraction", bloom: "Analyze", skosUri: "iai:CS-911/functions", description: "Design modular functions with parameters, return values, and block-level variable scope.", oerIdea: "Call-stack frame visualizer showing pass-by-value vs reference." },
-            { id: "cs6", label: "Testing, Debugging & Style", module: "Engineering", bloom: "Evaluate", skosUri: "iai:CS-911/testing-debugging", description: "Apply unit test cases, trace runtime bugs, and enforce readable documentation standards.", oerIdea: "Interactive buggy-code clinic with breakpoint stepping." },
-            { id: "cs7", label: "Arrays & Data Abstraction", module: "Data Structures", bloom: "Apply", skosUri: "iai:CS-911/arrays", description: "Store, traverse, search, and sort indexed collections using 1D and 2D arrays.", oerIdea: "Array index pointer sandbox for linear search and selection sort." },
-            { id: "cs8", label: "Records (Structs) & File I/O", module: "Data Structures", bloom: "Create", skosUri: "iai:CS-911/records-files", description: "Combine heterogeneous fields into records and persist data using external text/binary files.", oerIdea: "CSV record parser and file stream state simulator." }
+            { id: "cs1", origin: "iai", label: "Problem Solving & Algorithms", module: "Core Logic", bloom: "Understand", skosUri: "iai:CS-911/algorithms", description: "Decompose computational problems into step-by-step pseudocode and flowcharts.", oerIdea: "Interactive flowchart stepper for everyday decision tasks." },
+            { id: "cs2", origin: "iai", label: "Data Types, Variables & Sequence", module: "Core Logic", bloom: "Apply", skosUri: "iai:CS-911/sequence-variables", description: "Declare primitive data types, trace memory assignment, and write sequential I/O statements.", oerIdea: "Memory box visualizer showing variable assignment and type casting." },
+            { id: "cs3_sub", origin: "subconcept", parentIaiId: "cs3", label: "Boolean Expressions & Truth Tables", module: "Control Flow", bloom: "Understand", skosUri: "iai:CS-911/sub/boolean-logic", description: "Evaluate relational (<, <=, ==) and logical (&&, ||, !) expressions without precedence bugs.", oerIdea: "Interactive truth-table gate tester." },
+            { id: "cs3", origin: "iai", label: "Selection Control Structures", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/selection", description: "Implement boolean logic and branching via if/else and switch statements.", oerIdea: "Boolean truth-table gate tester with live branch highlighting." },
+            { id: "cs4", origin: "iai", label: "Repetition & Loops", module: "Control Flow", bloom: "Apply", skosUri: "iai:CS-911/repetition", description: "Construct definite and indefinite loops (for, while, do-while) and avoid off-by-one errors.", oerIdea: "Loop iteration trace table visualizer." },
+            { id: "cs5", origin: "iai", label: "Procedural Abstraction & Functions", module: "Abstraction", bloom: "Analyze", skosUri: "iai:CS-911/functions", description: "Design modular functions with parameters, return values, and block-level variable scope.", oerIdea: "Call-stack frame visualizer showing pass-by-value vs reference." },
+            { id: "cs6", origin: "iai", label: "Testing, Debugging & Style", module: "Engineering", bloom: "Evaluate", skosUri: "iai:CS-911/testing-debugging", description: "Apply unit test cases, trace runtime bugs, and enforce readable documentation standards.", oerIdea: "Interactive buggy-code clinic with breakpoint stepping." },
+            { id: "cs7", origin: "iai", label: "Arrays & Data Abstraction", module: "Data Structures", bloom: "Apply", skosUri: "iai:CS-911/arrays", description: "Store, traverse, search, and sort indexed collections using 1D and 2D arrays.", oerIdea: "Array index pointer sandbox for linear search and selection sort." },
+            { id: "cs8", origin: "iai", label: "Records (Structs) & File I/O", module: "Data Structures", bloom: "Create", skosUri: "iai:CS-911/records-files", description: "Combine heterogeneous fields into records and persist data using external text/binary files.", oerIdea: "CSV record parser and file stream state simulator." }
           ],
           edges: [
             { source: "cs1", target: "cs2", label: "prerequisite" },
-            { source: "cs2", target: "cs3", label: "prerequisite" },
+            { source: "cs2", target: "cs3_sub", label: "prerequisite" },
+            { source: "cs3_sub", target: "cs3", label: "prerequisite" },
             { source: "cs2", target: "cs4", label: "prerequisite" },
             { source: "cs3", target: "cs5", label: "prerequisite" },
             { source: "cs4", target: "cs5", label: "prerequisite" },
@@ -151,23 +158,29 @@
       "S1 900": {
         code: "IAI S1 900",
         title: "Introduction to Biology",
-        credits: "3-4 Semester Credits",
+        nextCourse: {
+          code: "IAI L1 900L",
+          title: "General Biology II (Organismal & Ecology)",
+          description: "Continuation covering biodiversity, plant and animal anatomy and physiology, evolutionary mechanisms, population genetics, community ecology, and ecosystem conservation."
+        },
         description:
           "An introductory course for non-science majors covering the fundamental principles of biology. Topics include the scientific method, basic chemistry of life, cell structure and function, cellular energetics (photosynthesis and cellular respiration), cell division (mitosis and meiosis), Mendelian and molecular genetics, evolution by natural selection, and basic ecological principles.",
         graph: {
           nodes: [
-            { id: "b1", label: "Scientific Method & Nature of Science", module: "Foundations", bloom: "Understand", skosUri: "iai:S1-900/scientific-method", description: "Formulate testable hypotheses, identify control/experimental variables, and interpret empirical data.", oerIdea: "Virtual controlled experiment builder with sample-size noise." },
-            { id: "b2", label: "Chemistry of Life & Macromolecules", module: "Molecular Basis", bloom: "Understand", skosUri: "iai:S1-900/chemistry-of-life", description: "Relate water properties, pH, and the four biological macromolecules to cellular roles.", oerIdea: "Interactive dehydration synthesis and hydrolysis builder." },
-            { id: "b3", label: "Cell Structure & Membrane Transport", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cell-structure", description: "Compare prokaryotic/eukaryotic organelles and model passive vs. active membrane transport.", oerIdea: "Osmosis tonicity simulator (hypertonic, isotonic, hypotonic)." },
-            { id: "b4", label: "Cellular Energetics (ATP)", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cellular-energetics", description: "Trace energy flow through photosynthesis and cellular respiration.", oerIdea: "Light-intensity and CO2 rate adjuster for chloroplasts & mitochondria." },
-            { id: "b5", label: "Cell Division: Mitosis & Meiosis", module: "Genetics", bloom: "Analyze", skosUri: "iai:S1-900/cell-division", description: "Contrast somatic cell replication (mitosis) with gamete formation and crossing over (meiosis).", oerIdea: "Interactive chromosome alignment and nondisjunction stepper." },
-            { id: "b6", label: "Mendelian & Molecular Genetics", module: "Genetics", bloom: "Apply", skosUri: "iai:S1-900/genetics", description: "Predict inheritance via Punnett squares and trace DNA transcription and translation.", oerIdea: "Codon-to-amino-acid ribosome workbench with mutation tester." },
-            { id: "b7", label: "Evolution by Natural Selection", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/evolution", description: "Explain how genetic variation and differential reproduction drive adaptation and speciation.", oerIdea: "Peppered moth / antibiotic resistance allele frequency simulator." },
-            { id: "b8", label: "Ecological Principles & Ecosystems", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/ecology", description: "Analyze trophic energy pyramids, nutrient cycling, and population dynamics.", oerIdea: "Predator-prey Lotka-Volterra population balance sandbox." }
+            { id: "b1", origin: "iai", label: "Scientific Method & Nature of Science", module: "Foundations", bloom: "Understand", skosUri: "iai:S1-900/scientific-method", description: "Formulate testable hypotheses, identify control/experimental variables, and interpret empirical data.", oerIdea: "Virtual controlled experiment builder with sample-size noise." },
+            { id: "b2", origin: "iai", label: "Chemistry of Life & Macromolecules", module: "Molecular Basis", bloom: "Understand", skosUri: "iai:S1-900/chemistry-of-life", description: "Relate water properties, pH, and the four biological macromolecules to cellular roles.", oerIdea: "Interactive dehydration synthesis and hydrolysis builder." },
+            { id: "b3_sub", origin: "subconcept", parentIaiId: "b3", label: "Phospholipid Bilayer & Osmosis Tonicity", module: "Cell Biology", bloom: "Understand", skosUri: "iai:S1-900/sub/osmosis-tonicity", description: "Predict net water movement across semipermeable membranes in hypotonic, isotonic, and hypertonic environments.", oerIdea: "Osmosis tonicity cell swelling simulator." },
+            { id: "b3", origin: "iai", label: "Cell Structure & Membrane Transport", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cell-structure", description: "Compare prokaryotic/eukaryotic organelles and model passive vs. active membrane transport.", oerIdea: "Osmosis tonicity simulator (hypertonic, isotonic, hypotonic)." },
+            { id: "b4", origin: "iai", label: "Cellular Energetics (ATP)", module: "Cell Biology", bloom: "Analyze", skosUri: "iai:S1-900/cellular-energetics", description: "Trace energy flow through photosynthesis and cellular respiration.", oerIdea: "Light-intensity and CO2 rate adjuster for chloroplasts & mitochondria." },
+            { id: "b5", origin: "iai", label: "Cell Division: Mitosis & Meiosis", module: "Genetics", bloom: "Analyze", skosUri: "iai:S1-900/cell-division", description: "Contrast somatic cell replication (mitosis) with gamete formation and crossing over (meiosis).", oerIdea: "Interactive chromosome alignment and nondisjunction stepper." },
+            { id: "b6", origin: "iai", label: "Mendelian & Molecular Genetics", module: "Genetics", bloom: "Apply", skosUri: "iai:S1-900/genetics", description: "Predict inheritance via Punnett squares and trace DNA transcription and translation.", oerIdea: "Codon-to-amino-acid ribosome workbench with mutation tester." },
+            { id: "b7", origin: "iai", label: "Evolution by Natural Selection", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/evolution", description: "Explain how genetic variation and differential reproduction drive adaptation and speciation.", oerIdea: "Peppered moth / antibiotic resistance allele frequency simulator." },
+            { id: "b8", origin: "iai", label: "Ecological Principles & Ecosystems", module: "Systems", bloom: "Evaluate", skosUri: "iai:S1-900/ecology", description: "Analyze trophic energy pyramids, nutrient cycling, and population dynamics.", oerIdea: "Predator-prey Lotka-Volterra population balance sandbox." }
           ],
           edges: [
             { source: "b1", target: "b2", label: "prerequisite" },
-            { source: "b2", target: "b3", label: "prerequisite" },
+            { source: "b2", target: "b3_sub", label: "prerequisite" },
+            { source: "b3_sub", target: "b3", label: "prerequisite" },
             { source: "b3", target: "b4", label: "prerequisite" },
             { source: "b3", target: "b5", label: "prerequisite" },
             { source: "b5", target: "b6", label: "prerequisite" },
@@ -210,7 +223,7 @@
         ext: "skos.jsonld",
         mime: "application/ld+json",
         audience: "Statewide Transfer Registries & Linked-Data Catalogs",
-        howToUse: "Publish this JSON-LD file to GitHub Pages or an institutional repository to give every IAI learning outcome a permanent, machine-readable W3C SKOS URI for cross-college articulation checks."
+        howToUse: "Publish this JSON-LD file to GitHub Pages or an institutional repository to give every IAI learning outcome and subconcept a permanent W3C SKOS URI."
       },
       mermaid: {
         label: "Mermaid.js Diagram",
@@ -224,14 +237,14 @@
         ext: "SKILL.md",
         mime: "text/markdown",
         audience: "AI Tutors, Teaching Assistants & Custom GPTs/Agents",
-        howToUse: "Drop this file into an AI agent's skills folder or system prompt so the tutor enforces strict scope guardrails—preventing forward references to concepts the student hasn't unlocked yet."
+        howToUse: "Drop this file into an AI agent's skills folder or system prompt so the tutor enforces strict scope guardrails—distinguishing official IAI outcomes from supporting subconcepts."
       },
       imscc: {
         label: "Canvas IMSCC XML",
         ext: "imsmanifest.xml",
         mime: "application/xml",
         audience: "Canvas, D2L Brightspace & Blackboard LMS",
-        howToUse: "Use as the root imsmanifest.xml inside an IMS Common Cartridge (.imscc) zip package to scaffold your course's module hierarchy and Bloom-aligned outcomes directly inside your LMS."
+        howToUse: "Use as the root imsmanifest.xml inside an IMS Common Cartridge (.imscc) zip package to scaffold your course's module hierarchy directly inside your LMS."
       },
       xapi: {
         label: "xAPI / LRS Manifest",
@@ -246,13 +259,18 @@
       const labelLen = (node.label || "").length;
       const metaLen = ((node.module || "") + " • " + (node.bloom || "")).length;
       const labelLines = Math.max(1, Math.ceil(labelLen / 22));
-      const metaLines = metaLen > 27 ? 2 : 1;
-      return Math.max(82, 24 + metaLines * 14 + labelLines * 17 + 12);
+      const metaLines = metaLen > 24 ? 2 : 1;
+      return Math.max(88, 28 + metaLines * 14 + labelLines * 17 + 12);
     }
 
     function computeAcyclicLayout(nodes, edges, targetViewportWidth = 960) {
       if (!nodes.length) return { nodes: [], edges: [] };
-      const nodeMap = new Map(nodes.map((n) => [n.id, { ...n, height: estimateNodeHeight(n) }]));
+      const nodeMap = new Map(
+        nodes.map((n) => [
+          n.id,
+          { ...n, origin: n.origin === "subconcept" ? "subconcept" : "iai", height: estimateNodeHeight(n) }
+        ])
+      );
       const validEdges = [];
       const adj = new Map(nodes.map((n) => [n.id, []]));
 
@@ -342,7 +360,7 @@
         const isReversed = bandIdx % 2 === 1;
         const colHeights = bandCols.map((colIdx) => {
           const ids = columns.get(colIdx);
-          const sumH = ids.reduce((acc, id) => acc + (nodeMap.get(id)?.height || 86), 0);
+          const sumH = ids.reduce((acc, id) => acc + (nodeMap.get(id)?.height || 90), 0);
           return sumH + Math.max(0, ids.length - 1) * ROW_VERTICAL_GAP;
         });
         const maxBandHeight = Math.max(110, ...colHeights);
@@ -370,6 +388,48 @@
       return { nodes: Array.from(nodeMap.values()), edges: validEdges };
     }
 
+    function buildSyllabusFromGraph(laidOutGraph, oerSources = []) {
+      const ordered = [...laidOutGraph.nodes].sort((a, b) => (a.rank || 0) - (b.rank || 0));
+      if (!ordered.length) return "Week 1: Course Orientation";
+      const totalWeeks = Math.min(16, Math.max(ordered.length, 8));
+      const weeks = [];
+      for (let w = 0; w < totalWeeks; w++) {
+        const startIdx = Math.floor((w * ordered.length) / totalWeeks);
+        const endIdx = Math.floor(((w + 1) * ordered.length) / totalWeeks);
+        const slice = ordered.slice(startIdx, Math.max(startIdx + 1, endIdx));
+        const uniqueSlice = Array.from(new Map(slice.map((n) => [n.id, n])).values());
+        const topicStr = uniqueSlice.map((n) => n.label).join("; ");
+        const firstOer = uniqueSlice
+          .map((n) => findMatchingOerExcerpts(n, oerSources)[0])
+          .find(Boolean);
+        weeks.push(
+          "Week " + (w + 1) + ": " + topicStr + (firstOer ? " [Reading: " + firstOer.title + "]" : "")
+        );
+      }
+      return weeks.join("\n");
+    }
+
+    function inferNextCourseProposal(code, title, laidOutGraph) {
+      const exitNodes = laidOutGraph.nodes.filter((n) => !laidOutGraph.edges.some((e) => e.source === n.id));
+      const exitNames = exitNodes.map((n) => n.label).join(", ");
+      const numMatch = (code || "").match(/(\d+)/g);
+      let nextCode = (code || "IAI COURSE") + " II";
+      if (numMatch && numMatch.length) {
+        const lastNum = numMatch[numMatch.length - 1];
+        const inc = String(parseInt(lastNum, 10) + 1);
+        nextCode = code.replace(new RegExp(lastNum + "$"), inc);
+        if (nextCode === code) nextCode = code + "-2";
+      }
+      const nextTitle = /\bI\b$/.test(title || "")
+        ? title.replace(/\bI\b$/, "II")
+        : "Intermediate / Applied " + (title || "Course");
+      const nextDescription =
+        "Second-sequence course building directly upon " + (code || "the introductory course") + " (" + (title || "foundations") +
+        "). Expects incoming fluency in " + (exitNames || "core foundational competencies") +
+        ", extending into advanced analytical modeling, multi-step synthesis, and capstone applications.";
+      return { code: nextCode, title: nextTitle, description: nextDescription };
+    }
+
     function parseDescriptionLocally(code, title, description, viewportWidth) {
       const cleaned = description
         .replace(/Topics include\s*\(but are not limited to\)\s*the following:/gi, "")
@@ -380,7 +440,7 @@
         .map((s) => s.trim())
         .filter((s) => s.length > 4 && !/^(an introductory|the first in a sequence|prerequisite)/i.test(s));
 
-      const parts = rawParts.length >= 3 ? rawParts.slice(0, 14) : [
+      const parts = rawParts.length >= 3 ? rawParts.slice(0, 12) : [
         title + " Foundations",
         "Core Principles of " + title,
         "Analytical Methods",
@@ -391,34 +451,91 @@
       const blooms = ["Understand", "Understand", "Apply", "Apply", "Analyze", "Evaluate", "Create"];
       const slugBase = (code || "IAI-COURSE").replace(/\s+/g, "-");
 
-      const nodes = parts.map((part, idx) => {
-        const label = part.length > 58 ? part.slice(0, 55) + "..." : part.charAt(0).toUpperCase() + part.slice(1);
+      const nodes = [];
+      const edges = [];
+
+      parts.forEach((part, idx) => {
+        const label = part.length > 56 ? part.slice(0, 53) + "..." : part.charAt(0).toUpperCase() + part.slice(1);
         const modNum = Math.floor(idx / Math.max(1, Math.ceil(parts.length / 3))) + 1;
-        return {
-          id: "n" + (idx + 1),
+        const iaiId = "iai_" + (idx + 1);
+
+        // Add supporting subconcept for key middle/early nodes so hierarchy is visible immediately
+        if (idx === 0 || idx === 2) {
+          const subId = "sub_" + (idx + 1);
+          nodes.push({
+            id: subId,
+            origin: "subconcept",
+            parentIaiId: iaiId,
+            label: "Core Terminology & Setup: " + label.slice(0, 32),
+            module: "Module " + modNum,
+            bloom: "Understand",
+            skosUri: "iai:" + slugBase + "/sub-" + (idx + 1),
+            description: "Foundational definitions, notation, and boundary checks required before mastering " + label + ".",
+            oerIdea: "Interactive vocabulary and boundary-condition check for " + label + "."
+          });
+          edges.push({ source: subId, target: iaiId, label: "prerequisite" });
+          if (idx > 0) {
+            edges.push({ source: "iai_" + idx, target: subId, label: "prerequisite" });
+          }
+        } else if (idx > 0) {
+          edges.push({ source: "iai_" + idx, target: iaiId, label: "prerequisite" });
+        }
+
+        nodes.push({
+          id: iaiId,
+          origin: "iai",
           label,
           module: "Module " + modNum,
           bloom: blooms[Math.min(blooms.length - 1, Math.floor((idx / parts.length) * blooms.length))],
           skosUri: "iai:" + slugBase + "/concept-" + (idx + 1),
           description: "Master " + part.toLowerCase() + " in alignment with " + (code || "IAI") + " statewide articulation standards.",
           oerIdea: "Interactive concept check and micro-simulation for " + label + "."
-        };
+        });
       });
 
-      const edges = [];
-      for (let i = 1; i < nodes.length; i++) {
-        edges.push({ source: nodes[i - 1].id, target: nodes[i].id, label: "prerequisite" });
-        if (i >= 3 && i % 3 === 0) {
-          edges.push({ source: nodes[i - 2].id, target: nodes[i].id, label: "prerequisite" });
-        }
-      }
       return computeAcyclicLayout(nodes, edges, viewportWidth);
     }
 
-    // Match ingested OER textbook sections to a specific graph node
+    function generateLocalSubconceptsForNode(targetNode, existingEdges, code) {
+      const slugBase = (code || "IAI").replace(/\s+/g, "-");
+      const ts = Date.now().toString(36);
+      const sub1 = {
+        id: "sub_" + ts + "_1",
+        origin: "subconcept",
+        parentIaiId: targetNode.id,
+        label: "Definitions & Boundary Conditions: " + targetNode.label.slice(0, 28),
+        module: targetNode.module,
+        bloom: "Understand",
+        skosUri: "iai:" + slugBase + "/sub/" + targetNode.id + "-foundations",
+        description: "Identify formal definitions, notation, and validity assumptions required for " + targetNode.label + ".",
+        oerIdea: "Concept-check flashcards and boundary condition tester."
+      };
+      const sub2 = {
+        id: "sub_" + ts + "_2",
+        origin: "subconcept",
+        parentIaiId: targetNode.id,
+        label: "Guided Procedural Mechanics: " + targetNode.label.slice(0, 28),
+        module: targetNode.module,
+        bloom: "Apply",
+        skosUri: "iai:" + slugBase + "/sub/" + targetNode.id + "-mechanics",
+        description: "Execute standard step-by-step procedures and avoid common misconceptions in " + targetNode.label + ".",
+        oerIdea: "Step-by-step worked example stepper."
+      };
+
+      const incoming = existingEdges.filter((e) => e.target === targetNode.id);
+      const remainingEdges = existingEdges.filter((e) => e.target !== targetNode.id);
+      const rewiredIncoming = incoming.map((e) => ({ source: e.source, target: sub1.id, label: "prerequisite" }));
+      const chainEdges = [
+        ...rewiredIncoming,
+        { source: sub1.id, target: sub2.id, label: "prerequisite" },
+        { source: sub2.id, target: targetNode.id, label: "prerequisite" }
+      ];
+      return { newNodes: [sub1, sub2], nextEdges: [...remainingEdges, ...chainEdges] };
+    }
+
     function findMatchingOerExcerpts(node, oerSources) {
       if (!node || !oerSources?.length) return [];
-      const stopWords = new Set(["and", "the", "for", "with", "from", "into", "of", "to", "in", "on", "by", "rules", "applications"]);
+      const stopWords = new Set(["and", "the", "for", "with", "from", "into", "of", "to", "in", "on", "by", "rules", "applications", "core", "setup"]);
       const keywords = (node.label + " " + node.description)
         .toLowerCase()
         .split(/[^a-z0-9]+/)
@@ -482,6 +599,7 @@
               "skos:prefLabel": n.label,
               "skos:definition": n.description,
               "skos:inScheme": { "@id": baseUri },
+              "iai:provenance": n.origin === "subconcept" ? "Supporting Subconcept" : "Official IAI Statewide Outcome",
               "iai:module": n.module,
               "bloom:cognitiveLevel": n.bloom,
               "iai:suggestedOerActivity": n.oerIdea,
@@ -499,7 +617,8 @@
       const lines = ["%% " + meta.code + ": " + meta.title + " - Acyclic Learning Graph", "flowchart LR"];
       graph.nodes.forEach((n) => {
         const safeLabel = n.label.replace(/"/g, "'");
-        lines.push("  " + n.id + '["' + safeLabel + "<br/><i>(" + n.bloom + ')</i>"]');
+        const tag = n.origin === "subconcept" ? "Subconcept" : "IAI Outcome";
+        lines.push("  " + n.id + '["[' + tag + "] " + safeLabel + "<br/><i>(" + n.bloom + ')</i>"]');
       });
       lines.push("");
       graph.edges.forEach((e) => {
@@ -520,8 +639,8 @@
         "",
         "## Strict Pedagogical Guardrails",
         "1. **No Forward References:** Never introduce or assume mastery of a concept before all listed prerequisites have been covered.",
-        "2. **OER Source Grounding:** Anchor definitions, notation, and examples in the instructor's adopted OER texts listed below.",
-        "3. **Bloom Alignment:** Match assessment rigor to each concept's target Bloom's Taxonomy level.",
+        "2. **Provenance Awareness:** Distinguish official **IAI Outcomes** (statewide transfer requirements) from **Supporting Subconcepts** (scaffolding steps).",
+        "3. **OER Source Grounding:** Anchor definitions, notation, and examples in the instructor's adopted OER texts listed below.",
         "",
         ...(oerSources?.length
           ? [
@@ -536,8 +655,9 @@
             .filter((e) => e.target === n.id)
             .map((e) => graph.nodes.find((x) => x.id === e.source)?.label)
             .filter(Boolean);
+          const originTag = n.origin === "subconcept" ? "Subconcept" : "IAI Outcome";
           return (
-            (idx + 1) + ". **" + n.label + "** [" + n.module + " | Bloom: " + n.bloom + "]\n" +
+            (idx + 1) + ". **[" + originTag + "] " + n.label + "** [" + n.module + " | Bloom: " + n.bloom + "]\n" +
             "   - *Outcome:* " + n.description + "\n" +
             "   - *Prerequisites:* " + (prereqs.length ? prereqs.join(", ") : "None (Entry Node)")
           );
@@ -602,7 +722,8 @@
                 description: { "en-US": n.description },
                 extensions: {
                   [HTTPS + "purl.org/bloom/level"]: n.bloom,
-                  [HTTPS + "itransfer.org/vocab/module"]: n.module
+                  [HTTPS + "itransfer.org/vocab/module"]: n.module,
+                  [HTTPS + "itransfer.org/vocab/origin"]: n.origin
                 }
               }
             }
@@ -622,13 +743,14 @@
             .filter((e) => e.target === n.id)
             .map((e) => graph.nodes.find((x) => x.id === e.source)?.label)
             .filter(Boolean);
+          const originBadge = n.origin === "subconcept" ? "Supporting Subconcept" : "Official IAI Outcome";
           const sourceBox = matches.length
             ? '<div style="background:#eef2ff;border-left:3px solid #4f46e5;padding:10px;margin-top:8px;font-size:13px;"><strong>Adopted OER Reading (' +
               matches[0].title + " • " + matches[0].license + "):</strong><p style='margin:4px 0 0;'>" + matches[0].excerpt + "</p></div>"
             : "";
           return (
-            '<div style="background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:16px;margin-bottom:14px;">' +
-            '<div style="font-size:11px;font-weight:700;color:#4f46e5;text-transform:uppercase;">Unit ' + (idx + 1) + " • " + n.module + " • Bloom: " + n.bloom + "</div>" +
+            '<div style="background:#fff;border:' + (n.origin === "subconcept" ? "1px dashed #94a3b8" : "1px solid #cbd5e1") + ';border-radius:10px;padding:16px;margin-bottom:14px;">' +
+            '<div style="font-size:11px;font-weight:700;color:#4f46e5;text-transform:uppercase;">Unit ' + (idx + 1) + " • " + originBadge + " • " + n.module + " • Bloom: " + n.bloom + "</div>" +
             '<h3 style="margin:4px 0 6px;font-size:17px;">' + n.label + "</h3>" +
             '<p style="margin:0 0 6px;color:#334155;font-size:14px;">' + n.description + "</p>" +
             '<div style="font-size:12px;color:#64748b;"><strong>Prerequisites:</strong> ' + (prereqs.length ? prereqs.join(", ") : "None (Entry Concept)") + "</div>" +
@@ -761,7 +883,7 @@
               'Approx Area = ' + approx.toFixed(3) + '  |  Exact ∫₀³ f(x)dx = ' + exact.toFixed(3);
           }
           drawRiemann();`;
-      } else if (/selection|repetition|loop|array|function|algorithm|variable|record|testing/.test(lbl)) {
+      } else if (/selection|repetition|loop|array|function|algorithm|variable|record|testing|boolean/.test(lbl)) {
         widgetBody = `
           <div class="box">
             <label>Interactive Code Execution & Boundary Tester</label>
@@ -792,7 +914,7 @@
               '3. Final Postcondition: count=' + n + ', accumulator=' + sum;
           }
           runTrace();`;
-      } else if (/cell|membrane|osmosis|energetic|mitosis|genetic|evolution|ecology|scientific|chemistry/.test(lbl)) {
+      } else if (/cell|membrane|osmosis|energetic|mitosis|genetic|evolution|ecology|scientific|chemistry|phospholipid/.test(lbl)) {
         widgetBody = `
           <div class="box">
             <label>External Solute Concentration: <span id="solVal">300</span> mOsm/L</label>
@@ -1030,6 +1152,73 @@
       };
     }
 
+    function computeAuditReport(syllabusText, graph) {
+      const lines = syllabusText
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      const weekMappings = lines.map((line, idx) => {
+        const lower = line.toLowerCase();
+        const matchedNodes = graph.nodes.filter((n) => {
+          const tokens = n.label.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 3);
+          return tokens.some((tok) => lower.includes(tok));
+        });
+        return { weekIndex: idx + 1, rawText: line, matchedNodes };
+      });
+
+      const firstAppearance = new Map();
+      weekMappings.forEach((wm) => {
+        wm.matchedNodes.forEach((n) => {
+          if (!firstAppearance.has(n.id)) firstAppearance.set(n.id, wm.weekIndex);
+        });
+      });
+
+      const violations = [];
+      graph.edges.forEach((e) => {
+        const srcWeek = firstAppearance.get(e.source);
+        const tgtWeek = firstAppearance.get(e.target);
+        if (srcWeek && tgtWeek && srcWeek > tgtWeek) {
+          const srcNode = graph.nodes.find((n) => n.id === e.source);
+          const tgtNode = graph.nodes.find((n) => n.id === e.target);
+          violations.push({
+            targetLabel: tgtNode?.label,
+            targetWeek: tgtWeek,
+            prereqLabel: srcNode?.label,
+            prereqWeek: srcWeek
+          });
+        }
+      });
+
+      const missingNodes = graph.nodes.filter((n) => !firstAppearance.has(n.id));
+      const coveragePct = Math.round(((graph.nodes.length - missingNodes.length) / Math.max(1, graph.nodes.length)) * 100);
+      return { weekMappings, violations, missingNodes, coveragePct };
+    }
+
+    function computeArticulationReport(sourceCode, sourceTitle, targetCode, targetTitle, targetDesc, graph) {
+      const exitNodes = graph.nodes.filter((n) => !graph.edges.some((e) => e.source === n.id));
+      const targetLower = (targetDesc || "").toLowerCase();
+      const alignedConcepts = graph.nodes.filter((n) => {
+        const tokens = n.label.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 3);
+        return tokens.some((tok) => targetLower.includes(tok));
+      });
+      const bridgeReadiness = Math.min(100, Math.round(68 + (alignedConcepts.length / Math.max(1, graph.nodes.length)) * 32));
+      return {
+        sourceCode,
+        sourceTitle,
+        targetCode,
+        targetTitle,
+        exitNodes,
+        alignedConcepts,
+        bridgeReadiness,
+        recommendations: [
+          "Verify student mastery of capstone exit nodes (" + exitNodes.map((n) => n.label).join(", ") + ") before advancing into " + targetCode + ".",
+          "Publish the W3C SKOS JSON-LD export so receiving Illinois transfer institutions can inspect both official IAI outcomes and supporting subconcepts.",
+          "Use Stage 4 (Design Assessments) to generate a Day-1 readiness diagnostic for " + targetCode + " anchored in these exit outcomes."
+        ]
+      };
+    }
+
     function loadSavedWorkspace() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -1047,16 +1236,22 @@
         height: typeof window !== "undefined" ? Math.max(460, window.innerHeight - 110) : 640
       }), []);
 
+      const initialPreset = IAI_PRESETS["M1 900-1"];
+      const initialGraph = useMemo(() => {
+        if (saved?.graph?.nodes?.length) {
+          return computeAcyclicLayout(saved.graph.nodes, saved.graph.edges || [], defaultViewport.width);
+        }
+        return computeAcyclicLayout(initialPreset.graph.nodes, initialPreset.graph.edges, defaultViewport.width);
+      }, []);
+
+      // Stage 1 is now Course Map by default!
       const [activeTab, setActiveTab] = useState(saved?.activeTab || "graph");
       const [selectedPresetKey, setSelectedPresetKey] = useState(saved?.selectedPresetKey || "M1 900-1");
-      const [courseCode, setCourseCode] = useState(saved?.courseCode || IAI_PRESETS["M1 900-1"].code);
-      const [courseTitle, setCourseTitle] = useState(saved?.courseTitle || IAI_PRESETS["M1 900-1"].title);
-      const [courseDescription, setCourseDescription] = useState(saved?.courseDescription || IAI_PRESETS["M1 900-1"].description);
+      const [courseCode, setCourseCode] = useState(saved?.courseCode || initialPreset.code);
+      const [courseTitle, setCourseTitle] = useState(saved?.courseTitle || initialPreset.title);
+      const [courseDescription, setCourseDescription] = useState(saved?.courseDescription || initialPreset.description);
 
-      // Ingested OER Textbook Chapters & Sources (persisted automatically)
-      const [oerSources, setOerSources] = useState(() =>
-        saved?.oerSources || SAMPLE_OER_SOURCES["M1 900-1"]
-      );
+      const [oerSources, setOerSources] = useState(() => saved?.oerSources || SAMPLE_OER_SOURCES["M1 900-1"]);
       const [newOerForm, setNewOerForm] = useState({
         title: "",
         author: "",
@@ -1070,18 +1265,10 @@
       const canvasContainerRef = useRef(null);
       const [canvasViewport, setCanvasViewport] = useState(defaultViewport);
 
-      const [graph, setGraph] = useState(() => {
-        if (saved?.graph?.nodes?.length) {
-          return computeAcyclicLayout(saved.graph.nodes, saved.graph.edges || [], defaultViewport.width);
-        }
-        return computeAcyclicLayout(
-          IAI_PRESETS["M1 900-1"].graph.nodes,
-          IAI_PRESETS["M1 900-1"].graph.edges,
-          defaultViewport.width
-        );
-      });
-      const [selectedNodeId, setSelectedNodeId] = useState(saved?.selectedNodeId || "c1");
+      const [graph, setGraph] = useState(initialGraph);
+      const [selectedNodeId, setSelectedNodeId] = useState(saved?.selectedNodeId || initialGraph.nodes[0]?.id || "c1");
       const [colorMode, setColorMode] = useState("module");
+      const [originFilter, setOriginFilter] = useState("all"); // "all" | "iai" | "subconcept"
       const [searchTerm, setSearchTerm] = useState("");
       const [zoom, setZoom] = useState(0.95);
       const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -1106,6 +1293,7 @@
       const [apiKeyDraft, setApiKeyDraft] = useState(apiKey);
       const [keyTestStatus, setKeyTestStatus] = useState({ state: "idle", message: "" });
       const [isGenerating, setIsGenerating] = useState(false);
+      const [isExpandingSubconcepts, setIsExpandingSubconcepts] = useState(false);
       const [genStepIdx, setGenStepIdx] = useState(0);
       const [genElapsedSec, setGenElapsedSec] = useState(0);
       const [statusBanner, setStatusBanner] = useState(saved ? "Restored your previous OER studio session automatically." : "");
@@ -1114,7 +1302,7 @@
       const [editDraft, setEditDraft] = useState(null);
       const [newPrereqId, setNewPrereqId] = useState("");
       const [showAddNodeModal, setShowAddNodeModal] = useState(false);
-      const [newNodeForm, setNewNodeForm] = useState({ label: "", module: "Foundations", bloom: "Apply", description: "", prereqId: "" });
+      const [newNodeForm, setNewNodeForm] = useState({ label: "", origin: "subconcept", module: "Foundations", bloom: "Apply", description: "", prereqId: "" });
 
       // Right Inspector & OER Classroom Studio state
       const [inspectorSubTab, setInspectorSubTab] = useState("oer");
@@ -1128,24 +1316,43 @@
       const [isGeneratingOerActivity, setIsGeneratingOerActivity] = useState(false);
       const [copiedOerActivity, setCopiedOerActivity] = useState(false);
 
-      const [syllabusText, setSyllabusText] = useState(
-        saved?.syllabusText ||
-          "Week 1: Limits & Continuity\nWeek 2: Definition of Derivative\nWeek 3: Derivative Applications and Optimization\nWeek 4: Polynomial & Rational Rules\nWeek 5: The Chain Rule\nWeek 6: Implicit & Higher-Order\nWeek 7: Antiderivatives & Definite Integral\nWeek 8: Fundamental Theorem of Calculus"
+      // Stage 3: Plan & Audit (initialized dynamically from active graph!)
+      const [syllabusText, setSyllabusText] = useState(() =>
+        saved?.syllabusText || buildSyllabusFromGraph(initialGraph, saved?.oerSources || SAMPLE_OER_SOURCES["M1 900-1"])
       );
-      const [auditResult, setAuditResult] = useState(null);
+      const [auditResult, setAuditResult] = useState(() =>
+        computeAuditReport(
+          saved?.syllabusText || buildSyllabusFromGraph(initialGraph, saved?.oerSources || SAMPLE_OER_SOURCES["M1 900-1"]),
+          initialGraph
+        )
+      );
       const [isAuditing, setIsAuditing] = useState(false);
 
-      const [targetCourseCode, setTargetCourseCode] = useState("IAI M1 900-2");
-      const [targetCourseTitle, setTargetCourseTitle] = useState("Calculus II");
-      const [targetCourseDesc, setTargetCourseDesc] = useState(
-        "Topics include applications of integration, techniques of integration (integration by parts, trigonometric substitution, partial fractions), improper integrals, indeterminate forms and L'Hopital's rule, infinite sequences and series, Taylor and Maclaurin series, parametric equations, and polar coordinates."
+      // Stage 5: Articulation (initialized dynamically from active course!)
+      const [targetCourseCode, setTargetCourseCode] = useState(saved?.targetCourseCode || initialPreset.nextCourse.code);
+      const [targetCourseTitle, setTargetCourseTitle] = useState(saved?.targetCourseTitle || initialPreset.nextCourse.title);
+      const [targetCourseDesc, setTargetCourseDesc] = useState(saved?.targetCourseDesc || initialPreset.nextCourse.description);
+      const [articulationResult, setArticulationResult] = useState(() =>
+        computeArticulationReport(
+          saved?.courseCode || initialPreset.code,
+          saved?.courseTitle || initialPreset.title,
+          saved?.targetCourseCode || initialPreset.nextCourse.code,
+          saved?.targetCourseTitle || initialPreset.nextCourse.title,
+          saved?.targetCourseDesc || initialPreset.nextCourse.description,
+          initialGraph
+        )
       );
-      const [articulationResult, setArticulationResult] = useState(null);
       const [isMappingArticulation, setIsMappingArticulation] = useState(false);
 
+      // Stage 4: Design Assessments (initialized dynamically from active graph!)
       const [assessMode, setAssessMode] = useState("diagnostic");
-      const [assessTargetId, setAssessTargetId] = useState(saved?.selectedNodeId || "c1");
-      const [generatedAssessment, setGeneratedAssessment] = useState(saved?.generatedAssessment || null);
+      const [assessTargetId, setAssessTargetId] = useState(saved?.selectedNodeId || initialGraph.nodes[0]?.id || "c1");
+      const [generatedAssessment, setGeneratedAssessment] = useState(() => {
+        if (saved?.generatedAssessment) return saved.generatedAssessment;
+        const firstNode = initialGraph.nodes[0];
+        const matches = findMatchingOerExcerpts(firstNode, SAMPLE_OER_SOURCES["M1 900-1"]);
+        return generateLocalAssessment("diagnostic", firstNode, { code: initialPreset.code, title: initialPreset.title }, initialGraph, matches);
+      });
       const [isGeneratingAssess, setIsGeneratingAssess] = useState(false);
       const [studentAnswers, setStudentAnswers] = useState({});
       const [remediationNode, setRemediationNode] = useState(null);
@@ -1154,11 +1361,37 @@
       const [exportTab, setExportTab] = useState("oer_bundle");
       const [copiedExport, setCopiedExport] = useState(false);
 
-      // Continuous auto-save to localStorage so faculty never lose work
+      // Synchronize Stages 3, 4, and 5 whenever the course graph or OER sources change!
+      function syncDownstreamStages(nextCode, nextTitle, nextGraph, nextOerSources, explicitNextCourse = null) {
+        const freshSyllabus = buildSyllabusFromGraph(nextGraph, nextOerSources);
+        setSyllabusText(freshSyllabus);
+        setAuditResult(computeAuditReport(freshSyllabus, nextGraph));
+
+        const primaryTarget = nextGraph.nodes[0];
+        if (primaryTarget) {
+          setAssessTargetId(primaryTarget.id);
+          const matches = findMatchingOerExcerpts(primaryTarget, nextOerSources);
+          setGeneratedAssessment(
+            generateLocalAssessment(assessMode, primaryTarget, { code: nextCode, title: nextTitle }, nextGraph, matches)
+          );
+          setStudentAnswers({});
+          setRemediationNode(null);
+        }
+
+        const nextInfo = explicitNextCourse || inferNextCourseProposal(nextCode, nextTitle, nextGraph);
+        setTargetCourseCode(nextInfo.code);
+        setTargetCourseTitle(nextInfo.title);
+        setTargetCourseDesc(nextInfo.description);
+        setArticulationResult(
+          computeArticulationReport(nextCode, nextTitle, nextInfo.code, nextInfo.title, nextInfo.description, nextGraph)
+        );
+      }
+
+      // Continuous auto-save to localStorage
       useEffect(() => {
         try {
           const payload = {
-            version: 2,
+            version: 3,
             savedAt: Date.now(),
             activeTab,
             selectedPresetKey,
@@ -1167,8 +1400,10 @@
             courseDescription,
             oerSources,
             graph: {
-              nodes: graph.nodes.map(({ id, label, module, bloom, skosUri, description, oerIdea }) => ({
+              nodes: graph.nodes.map(({ id, origin, parentIaiId, label, module, bloom, skosUri, description, oerIdea }) => ({
                 id,
+                origin: origin || "iai",
+                parentIaiId,
                 label,
                 module,
                 bloom,
@@ -1180,22 +1415,25 @@
             },
             selectedNodeId,
             syllabusText,
-            generatedAssessment
+            generatedAssessment,
+            targetCourseCode,
+            targetCourseTitle,
+            targetCourseDesc
           };
           localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
           setLastSavedTime(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
         } catch (e) {}
-      }, [activeTab, selectedPresetKey, courseCode, courseTitle, courseDescription, oerSources, graph, selectedNodeId, syllabusText, generatedAssessment]);
+      }, [activeTab, selectedPresetKey, courseCode, courseTitle, courseDescription, oerSources, graph, selectedNodeId, syllabusText, generatedAssessment, targetCourseCode, targetCourseTitle, targetCourseDesc]);
 
       const svgDimensions = useMemo(() => {
         const maxX = Math.max(540, ...graph.nodes.map((n) => (n.x || 0) + NODE_WIDTH + 48));
-        const maxY = Math.max(420, ...graph.nodes.map((n) => (n.y || 0) + (n.height || 86) + 48));
+        const maxY = Math.max(420, ...graph.nodes.map((n) => (n.y || 0) + (n.height || 90) + 48));
         return { width: maxX, height: maxY };
       }, [graph.nodes]);
 
       const fitGraphToViewport = (targetGraph = graph, vp = canvasViewport) => {
         const gMaxX = Math.max(540, ...targetGraph.nodes.map((n) => (n.x || 0) + NODE_WIDTH + 48));
-        const gMaxY = Math.max(420, ...targetGraph.nodes.map((n) => (n.y || 0) + (n.height || 86) + 48));
+        const gMaxY = Math.max(420, ...targetGraph.nodes.map((n) => (n.y || 0) + (n.height || 90) + 48));
         const scaleX = (vp.width - 24) / gMaxX;
         const scaleY = (vp.height - 24) / gMaxY;
         const bestZoom = Math.max(0.55, Math.min(1.05, +Math.min(scaleX, scaleY).toFixed(2)));
@@ -1253,7 +1491,6 @@
           .filter(Boolean);
       }, [selectedNode, graph]);
 
-      // Map every node to matching OER textbook sections
       const nodeOerCoverageMap = useMemo(() => {
         const map = {};
         graph.nodes.forEach((n) => {
@@ -1267,6 +1504,15 @@
         [graph.nodes, nodeOerCoverageMap]
       );
 
+      const iaiCoreCount = useMemo(
+        () => graph.nodes.filter((n) => n.origin !== "subconcept").length,
+        [graph.nodes]
+      );
+      const subconceptCount = useMemo(
+        () => graph.nodes.filter((n) => n.origin === "subconcept").length,
+        [graph.nodes]
+      );
+
       useEffect(() => {
         if (selectedNode) {
           const matches = nodeOerCoverageMap[selectedNode.id] || [];
@@ -1278,7 +1524,7 @@
           setCopiedEmbed(false);
           setCopiedOerActivity(false);
         }
-      }, [selectedNodeId, oerSources]);
+      }, [selectedNodeId, oerSources, courseCode, courseTitle]);
 
       const moduleColorMap = useMemo(() => {
         const mods = Array.from(new Set(graph.nodes.map((n) => n.module)));
@@ -1434,7 +1680,6 @@
         setShowWelcomeModal(false);
       };
 
-      // Portable Project File Backup & Restore
       const handleExportProjectFile = () => {
         const projectData = {
           app: "IAI OER Course-Building Studio",
@@ -1447,7 +1692,10 @@
           graph,
           selectedNodeId,
           syllabusText,
-          generatedAssessment
+          generatedAssessment,
+          targetCourseCode,
+          targetCourseTitle,
+          targetCourseDesc
         };
         const slug = (courseCode || "iai-course").toLowerCase().replace(/\s+/g, "-");
         const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: "application/json" });
@@ -1465,19 +1713,23 @@
         reader.onload = (ev) => {
           try {
             const parsed = JSON.parse(ev.target?.result || "{}");
-            if (parsed.courseCode) setCourseCode(parsed.courseCode);
-            if (parsed.courseTitle) setCourseTitle(parsed.courseTitle);
+            const nextCode = parsed.courseCode || courseCode;
+            const nextTitle = parsed.courseTitle || courseTitle;
+            const nextSources = Array.isArray(parsed.oerSources) ? parsed.oerSources : [];
+            setCourseCode(nextCode);
+            setCourseTitle(nextTitle);
             if (parsed.courseDescription) setCourseDescription(parsed.courseDescription);
-            if (Array.isArray(parsed.oerSources)) setOerSources(parsed.oerSources);
-            if (parsed.syllabusText) setSyllabusText(parsed.syllabusText);
-            if (parsed.generatedAssessment) setGeneratedAssessment(parsed.generatedAssessment);
+            setOerSources(nextSources);
             if (parsed.graph?.nodes?.length) {
               const relaid = computeAcyclicLayout(parsed.graph.nodes, parsed.graph.edges || [], canvasViewport.width);
               setGraph(relaid);
               fitGraphToViewport(relaid, canvasViewport);
               setSelectedNodeId(parsed.selectedNodeId || relaid.nodes[0]?.id || "");
+              syncDownstreamStages(nextCode, nextTitle, relaid, nextSources);
             }
-            setStatusBanner("Loaded saved course project: " + (parsed.courseCode || file.name));
+            if (parsed.syllabusText) setSyllabusText(parsed.syllabusText);
+            if (parsed.generatedAssessment) setGeneratedAssessment(parsed.generatedAssessment);
+            setStatusBanner("Loaded saved course project: " + nextCode);
           } catch (err) {
             setStatusBanner("Could not read project file: invalid JSON format.");
           }
@@ -1495,19 +1747,20 @@
       const handleSelectPreset = (key) => {
         setSelectedPresetKey(key);
         const p = IAI_PRESETS[key];
+        const nextSources = SAMPLE_OER_SOURCES[key] || [];
         setCourseCode(p.code);
         setCourseTitle(p.title);
         setCourseDescription(p.description);
-        setOerSources(SAMPLE_OER_SOURCES[key] || []);
+        setOerSources(nextSources);
         const laidOut = computeAcyclicLayout(p.graph.nodes, p.graph.edges, canvasViewport.width);
         setGraph(laidOut);
         fitGraphToViewport(laidOut, canvasViewport);
         setSelectedNodeId(laidOut.nodes[0]?.id || "");
         setIsEditingNode(false);
-        setStatusBanner("Loaded preset " + p.code + ": " + p.title + " with sample OER textbook excerpt.");
+        syncDownstreamStages(p.code, p.title, laidOut, nextSources, p.nextCourse);
+        setStatusBanner("Loaded " + p.code + " (" + p.title + ") and synced all 5 studio stages.");
       };
 
-      // OER Textbook Source Ingestion handlers
       const handleAddOerSource = () => {
         if (!newOerForm.title.trim() || !newOerForm.content.trim()) return;
         const added = {
@@ -1518,9 +1771,15 @@
           url: newOerForm.url.trim(),
           content: newOerForm.content.trim()
         };
-        setOerSources((prev) => [added, ...prev]);
+        const updatedSources = [added, ...oerSources];
+        setOerSources(updatedSources);
         setNewOerForm({ title: "", author: "", license: "CC BY 4.0", url: "", content: "" });
-        setStatusBanner("Added OER source \"" + added.title + "\" and mapped sections to your course graph.");
+        syncDownstreamStages(courseCode, courseTitle, graph, updatedSources, {
+          code: targetCourseCode,
+          title: targetCourseTitle,
+          description: targetCourseDesc
+        });
+        setStatusBanner("Added OER source \"" + added.title + "\" and updated syllabus, assessments, and course map badges.");
       };
 
       const handleUploadOerFile = (e) => {
@@ -1540,7 +1799,13 @@
       };
 
       const handleRemoveOerSource = (id) => {
-        setOerSources((prev) => prev.filter((s) => s.id !== id));
+        const updated = oerSources.filter((s) => s.id !== id);
+        setOerSources(updated);
+        syncDownstreamStages(courseCode, courseTitle, graph, updated, {
+          code: targetCourseCode,
+          title: targetCourseTitle,
+          description: targetCourseDesc
+        });
       };
 
       const handleGenerateGraph = async () => {
@@ -1548,14 +1813,26 @@
         setActiveTab("graph");
         setIsGenerating(true);
         setStatusBanner("");
+        // Clear stale preset OER sources when switching to a brand-new custom course description
+        const isMatchingPreset = Object.values(IAI_PRESETS).some(
+          (p) => p.code.toLowerCase() === courseCode.trim().toLowerCase() && p.description.trim() === courseDescription.trim()
+        );
+        const activeOerForNewCourse = isMatchingPreset ? oerSources : [];
+        if (!isMatchingPreset) {
+          setOerSources([]);
+        }
+
         try {
           if (apiKey) {
             const prompt =
-              "You are an Illinois Articulation Initiative (IAI) curriculum architect. Extract a Directed Acyclic Graph (DAG) of 7 to 12 core concepts and prerequisite dependencies from this IAI course description.\n" +
+              "You are an Illinois Articulation Initiative (IAI) curriculum architect. Extract a Directed Acyclic Graph (DAG) of core IAI outcomes AND granular prerequisite subconcepts from this course description.\n" +
               "Course Code: " + courseCode + "\n" +
               "Course Title: " + courseTitle + "\n" +
               "Description: " + courseDescription + "\n" +
-              'Return JSON with { "nodes": [{ "id": "c1", "label": "...", "module": "...", "bloom": "Understand|Apply|Analyze|Evaluate|Create", "description": "...", "oerIdea": "..." }], "edges": [{ "source": "c1", "target": "c2", "label": "prerequisite" }] }.';
+              "Rules:\n" +
+              "1. Mark nodes taken directly from the official IAI description with \"origin\": \"iai\".\n" +
+              "2. Add 3 to 5 granular scaffolding subconcepts that students must master before tackling key IAI outcomes, and mark them with \"origin\": \"subconcept\".\n" +
+              'Return JSON with { "nodes": [{ "id": "c1", "origin": "iai|subconcept", "label": "...", "module": "...", "bloom": "Understand|Apply|Analyze|Evaluate|Create", "description": "...", "oerIdea": "..." }], "edges": [{ "source": "c1", "target": "c2", "label": "prerequisite" }] }.';
             const result = await callGeminiJson(prompt);
             const parsed = result?.data;
             if (parsed?.nodes?.length) {
@@ -1563,42 +1840,123 @@
               const enriched = parsed.nodes.map((n, idx) => ({
                 ...n,
                 id: n.id || "c" + (idx + 1),
+                origin: n.origin === "subconcept" ? "subconcept" : "iai",
                 skosUri: "iai:" + slug + "/" + (n.id || "c" + (idx + 1))
               }));
               const laidOut = computeAcyclicLayout(enriched, parsed.edges || [], canvasViewport.width);
               setGraph(laidOut);
               fitGraphToViewport(laidOut, canvasViewport);
               setSelectedNodeId(laidOut.nodes[0]?.id || "");
-              setStatusBanner("Generated acyclic knowledge graph via Gemini Live AI (" + result.modelUsed + ").");
+              syncDownstreamStages(courseCode, courseTitle, laidOut, activeOerForNewCourse);
+              setStatusBanner("Generated knowledge graph + subconcepts via Gemini AI (" + result.modelUsed + ") and synced all stages.");
               setIsGenerating(false);
               return;
             }
           }
-          await new Promise((r) => setTimeout(r, 900));
+          await new Promise((r) => setTimeout(r, 800));
           const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription, canvasViewport.width);
           setGraph(localGraph);
           fitGraphToViewport(localGraph, canvasViewport);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
+          syncDownstreamStages(courseCode, courseTitle, localGraph, activeOerForNewCourse);
           setStatusBanner(
-            apiKey
-              ? "Fallback parser used."
-              : "Generated acyclic graph using built-in local parser (add a free personal @gmail.com Gemini API key for deep semantic extraction)."
+            "Generated knowledge graph for " + courseCode + " and synced Stages 3–5 (add a Gemini API key for deeper AI subconcept expansion)."
           );
         } catch (err) {
           const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription, canvasViewport.width);
           setGraph(localGraph);
           fitGraphToViewport(localGraph, canvasViewport);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
+          syncDownstreamStages(courseCode, courseTitle, localGraph, activeOerForNewCourse);
           setStatusBanner("Switched to local parser — " + err.message);
         } finally {
           setIsGenerating(false);
         }
       };
 
+      // Expand subconcepts for a single node OR across the whole course
+      const handleExpandSubconcepts = async (singleNode = null) => {
+        setIsExpandingSubconcepts(true);
+        try {
+          if (apiKey) {
+            const targetScope = singleNode
+              ? 'Focus specifically on breaking down this single IAI outcome into 2 to 3 prerequisite subconcepts: "' + singleNode.label + '" (' + singleNode.description + ")."
+              : "Identify 2 to 3 major IAI outcomes in this graph that lack granular scaffolding, and generate 2 prerequisite subconcepts for each (4 to 6 new subconcepts total).";
+            const existingList = graph.nodes.map((n) => n.id + " [" + n.origin + "]: " + n.label).join("\n");
+            const prompt =
+              "You are a college curriculum architect expanding an IAI knowledge graph with granular prerequisite subconcepts.\n" +
+              "Course: " + courseCode + " (" + courseTitle + ")\n" +
+              "Existing Nodes:\n" + existingList + "\n" +
+              targetScope + "\n" +
+              'Return JSON with new subconcept nodes (all MUST have "origin": "subconcept") and prerequisite edges wiring existing prerequisites -> new subconcepts -> target IAI node:\n' +
+              '{ "newNodes": [{ "id": "sub_1", "origin": "subconcept", "label": "...", "module": "...", "bloom": "Understand|Apply|Analyze", "description": "...", "oerIdea": "..." }], "newEdges": [{ "source": "...", "target": "...", "label": "prerequisite" }] }';
+            const res = await callGeminiJson(prompt);
+            if (res?.data?.newNodes?.length) {
+              const slug = (courseCode || "IAI").replace(/\s+/g, "-");
+              const ts = Date.now().toString(36);
+              const idMap = new Map();
+              const sanitizedNew = res.data.newNodes.map((n, idx) => {
+                const uniqueId = "sub_" + ts + "_" + idx;
+                idMap.set(n.id, uniqueId);
+                return {
+                  ...n,
+                  id: uniqueId,
+                  origin: "subconcept",
+                  skosUri: "iai:" + slug + "/" + uniqueId
+                };
+              });
+              const sanitizedEdges = (res.data.newEdges || []).map((e) => ({
+                source: idMap.get(e.source) || e.source,
+                target: idMap.get(e.target) || e.target,
+                label: "prerequisite"
+              }));
+              const mergedNodes = [...graph.nodes, ...sanitizedNew];
+              const mergedEdges = [...graph.edges, ...sanitizedEdges];
+              const relaid = computeAcyclicLayout(mergedNodes, mergedEdges, canvasViewport.width);
+              setGraph(relaid);
+              fitGraphToViewport(relaid, canvasViewport);
+              syncDownstreamStages(courseCode, courseTitle, relaid, oerSources, {
+                code: targetCourseCode,
+                title: targetCourseTitle,
+                description: targetCourseDesc
+              });
+              setStatusBanner("Added " + sanitizedNew.length + " AI-generated subconcepts (dashed borders) and synced downstream stages.");
+              setIsExpandingSubconcepts(false);
+              return;
+            }
+          }
+
+          // Deterministic local subconcept expansion
+          const target = singleNode || selectedNode || graph.nodes.find((n) => n.origin !== "subconcept") || graph.nodes[0];
+          if (target) {
+            const { newNodes, nextEdges } = generateLocalSubconceptsForNode(target, graph.edges, courseCode);
+            const relaid = computeAcyclicLayout([...graph.nodes, ...newNodes], nextEdges, canvasViewport.width);
+            setGraph(relaid);
+            fitGraphToViewport(relaid, canvasViewport);
+            syncDownstreamStages(courseCode, courseTitle, relaid, oerSources, {
+              code: targetCourseCode,
+              title: targetCourseTitle,
+              description: targetCourseDesc
+            });
+            setStatusBanner('Expanded "' + target.label + '" into 2 supporting subconcepts (dashed borders).');
+          }
+        } catch (err) {
+          setStatusBanner("Subconcept expansion note: " + err.message);
+        } finally {
+          setIsExpandingSubconcepts(false);
+        }
+      };
+
       const handleSaveNodeEdit = () => {
         if (!editDraft) return;
         const updatedNodes = graph.nodes.map((n) => (n.id === editDraft.id ? editDraft : n));
-        setGraph(computeAcyclicLayout(updatedNodes, graph.edges, canvasViewport.width));
+        const relaid = computeAcyclicLayout(updatedNodes, graph.edges, canvasViewport.width);
+        setGraph(relaid);
+        syncDownstreamStages(courseCode, courseTitle, relaid, oerSources, {
+          code: targetCourseCode,
+          title: targetCourseTitle,
+          description: targetCourseDesc
+        });
         setIsEditingNode(false);
       };
 
@@ -1607,7 +1965,8 @@
         const exists = graph.edges.some((e) => e.source === newPrereqId && e.target === selectedNode.id);
         if (exists) return;
         const nextEdges = [...graph.edges, { source: newPrereqId, target: selectedNode.id, label: "prerequisite" }];
-        setGraph(computeAcyclicLayout(graph.nodes, nextEdges, canvasViewport.width));
+        const relaid = computeAcyclicLayout(graph.nodes, nextEdges, canvasViewport.width);
+        setGraph(relaid);
         setNewPrereqId("");
       };
 
@@ -1618,10 +1977,11 @@
 
       const handleAddNewNode = () => {
         if (!newNodeForm.label.trim()) return;
-        const newId = "c_" + Date.now().toString(36);
+        const newId = (newNodeForm.origin === "subconcept" ? "sub_" : "iai_") + Date.now().toString(36);
         const slug = (courseCode || "IAI").replace(/\s+/g, "-");
         const added = {
           id: newId,
+          origin: newNodeForm.origin,
           label: newNodeForm.label.trim(),
           module: newNodeForm.module.trim() || "General",
           bloom: newNodeForm.bloom,
@@ -1636,8 +1996,13 @@
         const relaid = computeAcyclicLayout(nextNodes, nextEdges, canvasViewport.width);
         setGraph(relaid);
         setSelectedNodeId(newId);
+        syncDownstreamStages(courseCode, courseTitle, relaid, oerSources, {
+          code: targetCourseCode,
+          title: targetCourseTitle,
+          description: targetCourseDesc
+        });
         setShowAddNodeModal(false);
-        setNewNodeForm({ label: "", module: "Foundations", bloom: "Apply", description: "", prereqId: "" });
+        setNewNodeForm({ label: "", origin: "subconcept", module: "Foundations", bloom: "Apply", description: "", prereqId: "" });
       };
 
       const handleDeleteSelectedNode = () => {
@@ -1647,6 +2012,11 @@
         const laidOut = computeAcyclicLayout(nextNodes, nextEdges, canvasViewport.width);
         setGraph(laidOut);
         setSelectedNodeId(laidOut.nodes[0]?.id || "");
+        syncDownstreamStages(courseCode, courseTitle, laidOut, oerSources, {
+          code: targetCourseCode,
+          title: targetCourseTitle,
+          description: targetCourseDesc
+        });
       };
 
       const handleGenerateCustomSim = async () => {
@@ -1728,74 +2098,15 @@
 
       const handleRunSyllabusAudit = () => {
         setIsAuditing(true);
-        const lines = syllabusText
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean);
-
-        const weekMappings = lines.map((line, idx) => {
-          const lower = line.toLowerCase();
-          const matchedNodes = graph.nodes.filter((n) => {
-            const tokens = n.label.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 3);
-            return tokens.some((tok) => lower.includes(tok));
-          });
-          return { weekIndex: idx + 1, rawText: line, matchedNodes };
-        });
-
-        const firstAppearance = new Map();
-        weekMappings.forEach((wm) => {
-          wm.matchedNodes.forEach((n) => {
-            if (!firstAppearance.has(n.id)) firstAppearance.set(n.id, wm.weekIndex);
-          });
-        });
-
-        const violations = [];
-        graph.edges.forEach((e) => {
-          const srcWeek = firstAppearance.get(e.source);
-          const tgtWeek = firstAppearance.get(e.target);
-          if (srcWeek && tgtWeek && srcWeek > tgtWeek) {
-            const srcNode = graph.nodes.find((n) => n.id === e.source);
-            const tgtNode = graph.nodes.find((n) => n.id === e.target);
-            violations.push({
-              targetLabel: tgtNode?.label,
-              targetWeek: tgtWeek,
-              prereqLabel: srcNode?.label,
-              prereqWeek: srcWeek
-            });
-          }
-        });
-
-        const missingNodes = graph.nodes.filter((n) => !firstAppearance.has(n.id));
-        const coveragePct = Math.round(((graph.nodes.length - missingNodes.length) / Math.max(1, graph.nodes.length)) * 100);
-
-        setAuditResult({ weekMappings, violations, missingNodes, coveragePct });
+        setAuditResult(computeAuditReport(syllabusText, graph));
         setIsAuditing(false);
       };
 
       const handleRunArticulation = () => {
         setIsMappingArticulation(true);
-        const exitNodes = graph.nodes.filter((n) => !graph.edges.some((e) => e.source === n.id));
-        const targetLower = targetCourseDesc.toLowerCase();
-        const alignedConcepts = graph.nodes.filter((n) => {
-          const tokens = n.label.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 3);
-          return tokens.some((tok) => targetLower.includes(tok));
-        });
-        const bridgeReadiness = Math.min(100, Math.round(65 + (alignedConcepts.length / Math.max(1, graph.nodes.length)) * 35));
-
-        setArticulationResult({
-          sourceCode: courseCode,
-          sourceTitle: courseTitle,
-          targetCode: targetCourseCode,
-          targetTitle: targetCourseTitle,
-          exitNodes,
-          alignedConcepts,
-          bridgeReadiness,
-          recommendations: [
-            "Ensure students master capstone nodes (" + exitNodes.map((n) => n.label).join(", ") + ") before entering " + targetCourseCode + ".",
-            "Share the W3C SKOS JSON-LD export with receiving Illinois transfer institutions to verify statewide descriptor alignment.",
-            "Use the Design Studio to generate a Day-1 readiness diagnostic for " + targetCourseCode + " based on these exit outcomes."
-          ]
-        });
+        setArticulationResult(
+          computeArticulationReport(courseCode, courseTitle, targetCourseCode, targetCourseTitle, targetCourseDesc, graph)
+        );
         setIsMappingArticulation(false);
       };
 
@@ -1892,15 +2203,15 @@
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Identify OER Sources • Plan Sequence • Design Grounded Assessments • Build LMS Cartridge
+                  1. Course Map → 2. Align OER Texts → 3. Plan & Audit → 4. Design Assessments → 5. Articulation
                 </p>
               </div>
             </div>
 
             <nav className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 overflow-x-auto">
               {[
-                { id: "identify", label: "1. Identify OER (" + oerSources.length + ")" },
-                { id: "graph", label: "2. Course Map" },
+                { id: "graph", label: "1. Course Map" },
+                { id: "identify", label: "2. Align OER (" + oerSources.length + ")" },
                 { id: "auditor", label: "3. Plan & Audit" },
                 { id: "assessment", label: "4. Design Assessments" },
                 { id: "articulation", label: "5. Articulation" }
@@ -2041,7 +2352,7 @@
                   {isGenerating ? (
                     <span>Thinking ({genElapsedSec.toFixed(1)}s)...</span>
                   ) : (
-                    <span>Generate Knowledge Graph</span>
+                    <span>Generate Course Map + Subconcepts</span>
                   )}
                 </button>
 
@@ -2065,7 +2376,7 @@
                 </div>
                 <div className="text-xs text-indigo-950">
                   <strong>{oerSources.length}</strong> OER source{oerSources.length === 1 ? "" : "s"} ingested •{" "}
-                  <strong>{oerCoveredNodeCount}/{graph.nodes.length}</strong> concepts grounded
+                  <strong>{oerCoveredNodeCount}/{graph.nodes.length}</strong> nodes grounded
                 </div>
                 <div className="w-full h-1.5 bg-indigo-100 rounded-full overflow-hidden">
                   <div
@@ -2077,226 +2388,58 @@
 
               <div className="border-t border-slate-200 pt-3 mt-auto">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-                  Graph Topology Summary
+                  Provenance Breakdown
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="bg-slate-50 border border-slate-200 rounded-md p-2">
-                    <div className="text-base font-bold text-indigo-700">{graph.nodes.length}</div>
-                    <div className="text-[10px] text-slate-500">Concepts</div>
+                    <div className="text-base font-bold text-indigo-700">{iaiCoreCount}</div>
+                    <div className="text-[10px] text-slate-500">IAI Core</div>
+                  </div>
+                  <div className="bg-violet-50 border border-violet-200 rounded-md p-2">
+                    <div className="text-base font-bold text-violet-700">{subconceptCount}</div>
+                    <div className="text-[10px] text-violet-700">Subconcepts</div>
                   </div>
                   <div className="bg-slate-50 border border-slate-200 rounded-md p-2">
                     <div className="text-base font-bold text-emerald-700">{graph.edges.length}</div>
                     <div className="text-[10px] text-slate-500">Prereq Links</div>
                   </div>
-                  <div className="bg-slate-50 border border-slate-200 rounded-md p-2">
-                    <div className="text-base font-bold text-amber-700">
-                      {Math.max(1, ...graph.nodes.map((n) => (n.rank || 0) + 1))}
-                    </div>
-                    <div className="text-[10px] text-slate-500">Depth Tiers</div>
-                  </div>
                 </div>
               </div>
             </aside>
 
-            {/* STAGE 1: IDENTIFY & INGEST OER TEXTBOOK CONTENT */}
-            {activeTab === "identify" && (
-              <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
-                <div className="max-w-4xl mx-auto space-y-5">
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-                    <div className="flex items-start justify-between gap-3 flex-wrap">
-                      <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                          Stage 1 • Identify & Ingest OER Textbook Content
-                        </span>
-                        <h2 className="text-lg font-bold text-slate-900 mt-0.5">
-                          Adopt & Map Open Educational Resources to {courseCode}
-                        </h2>
-                        <p className="text-xs text-slate-600 mt-1">
-                          Paste chapters, OpenStax/LibreTexts sections, or upload <code className="bg-slate-100 px-1 rounded">.txt</code> / <code className="bg-slate-100 px-1 rounded">.md</code> readings. The studio automatically maps passages to your IAI graph and grounds all generated exit tickets, problem sets, and quizzes in your chosen textbook.
-                        </p>
-                      </div>
-                      <div>
-                        <input
-                          ref={oerFileInputRef}
-                          type="file"
-                          accept=".txt,.md,.csv"
-                          onChange={handleUploadOerFile}
-                          className="hidden"
-                        />
-                        <button
-                          onClick={() => oerFileInputRef.current?.click()}
-                          className="px-3 py-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold"
-                        >
-                          Upload .txt / .md Chapter
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Book / Chapter Title *</label>
-                        <input
-                          value={newOerForm.title}
-                          onChange={(e) => setNewOerForm({ ...newOerForm, title: e.target.value })}
-                          placeholder="e.g., OpenStax Calculus Vol. 1 — Ch. 3"
-                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Author / Attribution</label>
-                        <input
-                          value={newOerForm.author}
-                          onChange={(e) => setNewOerForm({ ...newOerForm, author: e.target.value })}
-                          placeholder="e.g., Strang & Herman (OpenStax)"
-                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Creative Commons License</label>
-                        <select
-                          value={newOerForm.license}
-                          onChange={(e) => setNewOerForm({ ...newOerForm, license: e.target.value })}
-                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
-                        >
-                          <option value="CC BY 4.0">CC BY 4.0 (Attribution)</option>
-                          <option value="CC BY-SA 4.0">CC BY-SA 4.0 (ShareAlike)</option>
-                          <option value="CC BY-NC 4.0">CC BY-NC 4.0 (NonCommercial)</option>
-                          <option value="CC BY-NC-SA 4.0">CC BY-NC-SA 4.0</option>
-                          <option value="CC0 1.0 Public Domain">CC0 1.0 Public Domain</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Paste OER Textbook Section or Chapter Content *
-                      </label>
-                      <textarea
-                        rows={6}
-                        value={newOerForm.content}
-                        onChange={(e) => setNewOerForm({ ...newOerForm, content: e.target.value })}
-                        placeholder="Paste definitions, theorems, examples, and reading text from your chosen OER textbook..."
-                        className="w-full p-3 text-xs border border-slate-300 rounded-lg leading-relaxed focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-[11px] text-slate-500">
-                        Tip: Include section headings so automatic concept mapping aligns accurately.
-                      </span>
-                      <button
-                        onClick={handleAddOerSource}
-                        disabled={!newOerForm.title.trim() || !newOerForm.content.trim()}
-                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
-                      >
-                        + Add OER Source & Map to Course
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* IAI Outcome Coverage Matrix */}
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-900">
-                          IAI Outcome Coverage Matrix ({oerCoveredNodeCount} of {graph.nodes.length} Concepts Grounded)
-                        </h3>
-                        <p className="text-xs text-slate-500">
-                          Click any concept below to jump directly to its grounded assessment & activity studio.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {graph.nodes.map((n) => {
-                        const matches = nodeOerCoverageMap[n.id] || [];
-                        return (
-                          <button
-                            key={n.id}
-                            onClick={() => {
-                              setSelectedNodeId(n.id);
-                              setInspectorSubTab("oer");
-                              setActiveTab("graph");
-                            }}
-                            className={
-                              "p-2.5 rounded-lg border text-left transition flex items-start justify-between gap-2 " +
-                              (matches.length
-                                ? "bg-emerald-50/60 border-emerald-200 hover:bg-emerald-50"
-                                : "bg-amber-50/50 border-amber-200 hover:bg-amber-50")
-                            }
-                          >
-                            <div>
-                              <div className="text-xs font-bold text-slate-900">{n.label}</div>
-                              <div className="text-[11px] text-slate-600 mt-0.5">
-                                {matches.length
-                                  ? "Grounded in: " + matches[0].title
-                                  : "Gap: No OER textbook passage matched yet"}
-                              </div>
-                            </div>
-                            <span
-                              className={
-                                "text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 " +
-                                (matches.length
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : "bg-amber-100 text-amber-800")
-                              }
-                            >
-                              {matches.length ? "Covered" : "Needs OER"}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Active Ingested OER Sources List */}
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Active Course OER Sources ({oerSources.length})
-                    </h3>
-                    {oerSources.map((src) => (
-                      <div key={src.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h4 className="text-sm font-bold text-slate-900">{src.title}</h4>
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                {src.license}
-                              </span>
-                            </div>
-                            <div className="text-xs text-slate-500 mt-0.5">
-                              Attribution: {src.author}
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => handleRemoveOerSource(src.id)}
-                            className="text-xs text-rose-600 hover:underline font-semibold"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                        <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-200 whitespace-pre-line line-clamp-4">
-                          {src.content}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </main>
-            )}
-
-            {/* STAGE 2: COURSE MAP CANVAS */}
+            {/* STAGE 1 (DEFAULT): COURSE MAP CANVAS */}
             {activeTab === "graph" && (
               <main className="flex-1 flex flex-col relative bg-slate-100 overflow-hidden">
                 <div className="bg-white/95 backdrop-blur border-b border-slate-200 px-3 py-2 flex items-center justify-between gap-2 z-10 flex-wrap">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <input
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       placeholder="Filter concepts..."
-                      className="px-2.5 py-1 text-xs border border-slate-300 rounded-md w-40 focus:outline-none focus:border-indigo-500"
+                      className="px-2.5 py-1 text-xs border border-slate-300 rounded-md w-36 focus:outline-none focus:border-indigo-500"
                     />
+
+                    {/* Provenance Filter: IAI Core vs Subconcepts */}
+                    <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
+                      {[
+                        { id: "all", label: "All (" + graph.nodes.length + ")" },
+                        { id: "iai", label: "IAI Core (" + iaiCoreCount + ")" },
+                        { id: "subconcept", label: "Subconcepts (" + subconceptCount + ")" }
+                      ].map((f) => (
+                        <button
+                          key={f.id}
+                          onClick={() => setOriginFilter(f.id)}
+                          className={
+                            "px-2 py-1 rounded text-[11px] font-semibold " +
+                            (originFilter === f.id ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600")
+                          }
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+
                     <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
                       <button
                         onClick={() => setColorMode("module")}
@@ -2305,7 +2448,7 @@
                           (colorMode === "module" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600")
                         }
                       >
-                        By Module
+                        Module
                       </button>
                       <button
                         onClick={() => setColorMode("bloom")}
@@ -2314,17 +2457,25 @@
                           (colorMode === "bloom" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600")
                         }
                       >
-                        By Bloom’s
+                        Bloom’s
                       </button>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      onClick={() => handleExpandSubconcepts(null)}
+                      disabled={isExpandingSubconcepts}
+                      className="px-2.5 py-1 rounded-md bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
+                      title="Use AI / curriculum engine to break down key IAI outcomes into granular prerequisite subconcepts"
+                    >
+                      {isExpandingSubconcepts ? "Expanding..." : "✨ Expand Subconcepts"}
+                    </button>
                     <button
                       onClick={() => setShowAddNodeModal(true)}
                       className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
                     >
-                      + Add Concept
+                      + Node
                     </button>
                     <button
                       onClick={() => setZoom((z) => Math.max(0.45, +(z - 0.1).toFixed(2)))}
@@ -2333,7 +2484,7 @@
                     >
                       -
                     </button>
-                    <span className="text-xs font-medium w-10 text-center">{Math.round(zoom * 100)}%</span>
+                    <span className="text-xs font-medium w-9 text-center">{Math.round(zoom * 100)}%</span>
                     <button
                       onClick={() => setZoom((z) => Math.min(1.5, +(z + 0.1).toFixed(2)))}
                       className="px-2 py-1 rounded border border-slate-300 bg-white text-xs font-bold hover:bg-slate-50"
@@ -2343,31 +2494,44 @@
                     </button>
                     <button
                       onClick={() => fitGraphToViewport(graph, canvasViewport)}
-                      className="px-2.5 py-1 rounded border border-indigo-300 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100"
+                      className="px-2 py-1 rounded border border-indigo-300 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100"
                     >
-                      Fit Screen
+                      Fit
                     </button>
                   </div>
+                </div>
+
+                {/* Legend bar clarifying Solid IAI Outcome vs Dashed Subconcept */}
+                <div className="bg-slate-50 border-b border-slate-200 px-3 py-1 flex items-center justify-between text-[11px] text-slate-600">
+                  <div className="flex items-center gap-4">
+                    <span className="flex items-center gap-1.5">
+                      <span className="inline-block w-4 h-3 rounded border-2 border-indigo-600 bg-white" />
+                      <strong>IAI</strong> = Official Statewide Outcome
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="inline-block w-4 h-3 rounded border-2 border-dashed border-violet-600 bg-violet-50" />
+                      <strong>SUB</strong> = Supporting Subconcept (AI/Faculty Added)
+                    </span>
+                  </div>
+                  <span className="text-slate-500 hidden sm:inline">Click any node to inspect or expand subconcepts</span>
                 </div>
 
                 {isGenerating && (
                   <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-[2px] z-20 flex items-center justify-center p-4">
                     <div className="bg-white rounded-2xl shadow-2xl border border-indigo-100 max-w-md w-full p-6 space-y-4">
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                                {apiKey ? "Gemini AI Thinking" : "Local Graph Engine"}
-                              </span>
-                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                                {genElapsedSec.toFixed(1)}s
-                              </span>
-                            </div>
-                            <h3 className="text-sm font-bold text-slate-900 mt-0.5">
-                              Constructing {courseCode || "IAI"} Knowledge Graph
-                            </h3>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+                              {apiKey ? "Gemini AI Thinking" : "Local Graph Engine"}
+                            </span>
+                            <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                              {genElapsedSec.toFixed(1)}s
+                            </span>
                           </div>
+                          <h3 className="text-sm font-bold text-slate-900 mt-0.5">
+                            Constructing {courseCode || "IAI"} Course Map & Syncing Stages
+                          </h3>
                         </div>
                       </div>
 
@@ -2448,8 +2612,8 @@
                         const src = graph.nodes.find((n) => n.id === e.source);
                         const tgt = graph.nodes.find((n) => n.id === e.target);
                         if (!src || !tgt) return null;
-                        const srcH = src.height || 86;
-                        const tgtH = tgt.height || 86;
+                        const srcH = src.height || 90;
+                        const tgtH = tgt.height || 90;
                         const isHighlighted = lineageSet.has(src.id) && lineageSet.has(tgt.id);
 
                         let pathD = "";
@@ -2487,6 +2651,7 @@
                             fill="none"
                             stroke={isHighlighted ? "#4f46e5" : "#cbd5e1"}
                             strokeWidth={isHighlighted ? 2.5 : 1.75}
+                            strokeDasharray={src.origin === "subconcept" ? "4 3" : undefined}
                             markerEnd={isHighlighted ? "url(#arrow-active)" : "url(#arrow)"}
                           />
                         );
@@ -2494,10 +2659,12 @@
 
                       {graph.nodes.map((n) => {
                         const isSelected = selectedNode?.id === n.id;
+                        const isSub = n.origin === "subconcept";
                         const inLineage = lineageSet.has(n.id);
                         const matchesSearch = !searchTerm || n.label.toLowerCase().includes(searchTerm.toLowerCase());
+                        const matchesOrigin = originFilter === "all" || (originFilter === "subconcept" ? isSub : !isSub);
                         const hasOer = (nodeOerCoverageMap[n.id] || []).length > 0;
-                        const boxH = n.height || 86;
+                        const boxH = n.height || 90;
                         const palette =
                           colorMode === "bloom"
                             ? BLOOM_COLORS[n.bloom] || BLOOM_COLORS.Understand
@@ -2512,17 +2679,21 @@
                               setSelectedNodeId(n.id);
                               setIsEditingNode(false);
                             }}
-                            style={{ cursor: "pointer", opacity: matchesSearch ? (inLineage ? 1 : 0.45) : 0.2 }}
+                            style={{
+                              cursor: "pointer",
+                              opacity: matchesSearch && matchesOrigin ? (inLineage ? 1 : 0.45) : 0.16
+                            }}
                           >
                             <rect
                               width={NODE_WIDTH}
                               height={boxH}
                               rx="10"
-                              fill={palette.bg}
-                              stroke={isSelected ? "#4f46e5" : palette.border}
-                              strokeWidth={isSelected ? 3 : 1.75}
+                              fill={isSub ? "#ffffff" : palette.bg}
+                              stroke={isSelected ? "#4f46e5" : isSub ? "#7c3aed" : palette.border}
+                              strokeWidth={isSelected ? 3 : 1.85}
+                              strokeDasharray={isSub ? "5 3" : undefined}
                             />
-                            <foreignObject x="10" y="8" width={NODE_WIDTH - 20} height={boxH - 14}>
+                            <foreignObject x="10" y="7" width={NODE_WIDTH - 20} height={boxH - 12}>
                               <div
                                 xmlns="[http://www.w3.org/1999/xhtml](http://www.w3.org/1999/xhtml)"
                                 style={{
@@ -2539,43 +2710,59 @@
                                     display: "flex",
                                     justifyContent: "space-between",
                                     alignItems: "center",
-                                    gap: "4px"
+                                    gap: "3px"
                                   }}
                                 >
                                   <span
                                     style={{
-                                      fontSize: "9.5px",
+                                      fontSize: "9px",
                                       fontWeight: "700",
                                       color: palette.text,
-                                      lineHeight: "1.2",
+                                      lineHeight: "1.15",
                                       textTransform: "uppercase",
-                                      letterSpacing: "0.02em"
+                                      letterSpacing: "0.02em",
+                                      overflow: "hidden",
+                                      textOverflow: "ellipsis",
+                                      whiteSpace: "nowrap"
                                     }}
                                   >
                                     {n.module} • {n.bloom}
                                   </span>
-                                  {hasOer && (
+                                  <div style={{ display: "flex", gap: "2px", flexShrink: 0 }}>
                                     <span
                                       style={{
-                                        fontSize: "8.5px",
+                                        fontSize: "8px",
                                         fontWeight: "800",
-                                        background: "#059669",
-                                        color: "#ffffff",
-                                        padding: "1px 5px",
-                                        borderRadius: "999px",
-                                        flexShrink: 0
+                                        background: isSub ? "#ede9fe" : "#1e293b",
+                                        color: isSub ? "#6d28d9" : "#ffffff",
+                                        padding: "1px 4px",
+                                        borderRadius: "4px"
                                       }}
                                     >
-                                      OER
+                                      {isSub ? "SUB" : "IAI"}
                                     </span>
-                                  )}
+                                    {hasOer && (
+                                      <span
+                                        style={{
+                                          fontSize: "8px",
+                                          fontWeight: "800",
+                                          background: "#059669",
+                                          color: "#ffffff",
+                                          padding: "1px 4px",
+                                          borderRadius: "4px"
+                                        }}
+                                      >
+                                        OER
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                                 <div
                                   style={{
-                                    fontSize: "12px",
+                                    fontSize: "11.5px",
                                     fontWeight: "700",
                                     color: "#0f172a",
-                                    lineHeight: "1.28",
+                                    lineHeight: "1.26",
                                     whiteSpace: "normal",
                                     wordBreak: "break-word",
                                     overflowWrap: "anywhere"
@@ -2594,20 +2781,236 @@
               </main>
             )}
 
+            {/* STAGE 2: ALIGN OER TEXTBOOK CONTENT */}
+            {activeTab === "identify" && (
+              <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
+                <div className="max-w-4xl mx-auto space-y-5">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                          Stage 2 • Align Open Educational Resources to Course Map
+                        </span>
+                        <h2 className="text-lg font-bold text-slate-900 mt-0.5">
+                          Adopt & Map OER Textbook Chapters to {courseCode} ({courseTitle})
+                        </h2>
+                        <p className="text-xs text-slate-600 mt-1">
+                          Paste chapters, OpenStax/LibreTexts sections, or upload <code className="bg-slate-100 px-1 rounded">.txt</code> / <code className="bg-slate-100 px-1 rounded">.md</code> readings. Adding or removing OER sources automatically updates your weekly syllabus (Stage 3) and source-grounded assessments (Stage 4).
+                        </p>
+                      </div>
+                      <div>
+                        <input
+                          ref={oerFileInputRef}
+                          type="file"
+                          accept=".txt,.md,.csv"
+                          onChange={handleUploadOerFile}
+                          className="hidden"
+                        />
+                        <button
+                          onClick={() => oerFileInputRef.current?.click()}
+                          className="px-3 py-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold"
+                        >
+                          Upload .txt / .md Chapter
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Book / Chapter Title *</label>
+                        <input
+                          value={newOerForm.title}
+                          onChange={(e) => setNewOerForm({ ...newOerForm, title: e.target.value })}
+                          placeholder="e.g., OpenStax Biology 2e — Ch. 5"
+                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Author / Attribution</label>
+                        <input
+                          value={newOerForm.author}
+                          onChange={(e) => setNewOerForm({ ...newOerForm, author: e.target.value })}
+                          placeholder="e.g., Clark, Choi, Douglas (OpenStax)"
+                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Creative Commons License</label>
+                        <select
+                          value={newOerForm.license}
+                          onChange={(e) => setNewOerForm({ ...newOerForm, license: e.target.value })}
+                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                        >
+                          <option value="CC BY 4.0">CC BY 4.0 (Attribution)</option>
+                          <option value="CC BY-SA 4.0">CC BY-SA 4.0 (ShareAlike)</option>
+                          <option value="CC BY-NC 4.0">CC BY-NC 4.0 (NonCommercial)</option>
+                          <option value="CC BY-NC-SA 4.0">CC BY-NC-SA 4.0</option>
+                          <option value="CC0 1.0 Public Domain">CC0 1.0 Public Domain</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Paste OER Textbook Section or Chapter Content *
+                      </label>
+                      <textarea
+                        rows={6}
+                        value={newOerForm.content}
+                        onChange={(e) => setNewOerForm({ ...newOerForm, content: e.target.value })}
+                        placeholder="Paste definitions, theorems, examples, and reading text from your chosen OER textbook..."
+                        className="w-full p-3 text-xs border border-slate-300 rounded-lg leading-relaxed focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[11px] text-slate-500">
+                        Tip: Include section headings so automatic concept mapping aligns accurately.
+                      </span>
+                      <button
+                        onClick={handleAddOerSource}
+                        disabled={!newOerForm.title.trim() || !newOerForm.content.trim()}
+                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
+                      >
+                        + Add OER Source & Sync All Stages
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Course Outcome & Subconcept Coverage Matrix */}
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">
+                        Course Map Coverage Matrix ({oerCoveredNodeCount} of {graph.nodes.length} Nodes Grounded)
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Click any node to jump directly to its grounded assessment & activity studio.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {graph.nodes.map((n) => {
+                        const matches = nodeOerCoverageMap[n.id] || [];
+                        const isSub = n.origin === "subconcept";
+                        return (
+                          <button
+                            key={n.id}
+                            onClick={() => {
+                              setSelectedNodeId(n.id);
+                              setInspectorSubTab("oer");
+                              setActiveTab("graph");
+                            }}
+                            className={
+                              "p-2.5 rounded-lg border text-left transition flex items-start justify-between gap-2 " +
+                              (matches.length
+                                ? "bg-emerald-50/60 border-emerald-200 hover:bg-emerald-50"
+                                : "bg-amber-50/50 border-amber-200 hover:bg-amber-50")
+                            }
+                          >
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={
+                                    "text-[9px] font-bold px-1.5 py-0.5 rounded " +
+                                    (isSub ? "bg-violet-100 text-violet-800" : "bg-slate-800 text-white")
+                                  }
+                                >
+                                  {isSub ? "SUB" : "IAI"}
+                                </span>
+                                <span className="text-xs font-bold text-slate-900">{n.label}</span>
+                              </div>
+                              <div className="text-[11px] text-slate-600 mt-1">
+                                {matches.length
+                                  ? "Grounded in: " + matches[0].title
+                                  : "Gap: No OER textbook passage matched yet"}
+                              </div>
+                            </div>
+                            <span
+                              className={
+                                "text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 " +
+                                (matches.length
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-amber-100 text-amber-800")
+                              }
+                            >
+                              {matches.length ? "Covered" : "Needs OER"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Active Ingested OER Sources List */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Active Course OER Sources ({oerSources.length})
+                    </h3>
+                    {oerSources.length === 0 ? (
+                      <div className="bg-white border border-dashed border-slate-300 rounded-xl p-6 text-center text-xs text-slate-500">
+                        No OER textbook chapters ingested for <strong>{courseCode}</strong> yet. Paste or upload a chapter above to ground your syllabus and assessments.
+                      </div>
+                    ) : (
+                      oerSources.map((src) => (
+                        <div key={src.id} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h4 className="text-sm font-bold text-slate-900">{src.title}</h4>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  {src.license}
+                                </span>
+                              </div>
+                              <div className="text-xs text-slate-500 mt-0.5">
+                                Attribution: {src.author}
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => handleRemoveOerSource(src.id)}
+                              className="text-xs text-rose-600 hover:underline font-semibold"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                          <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-200 whitespace-pre-line line-clamp-4">
+                            {src.content}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </main>
+            )}
+
             {/* STAGE 3: PLAN & AUDIT SEQUENCE */}
             {activeTab === "auditor" && (
               <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
                 <div className="max-w-4xl mx-auto space-y-5">
                   <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                      Stage 3 • Plan & Audit Weekly Pacing
-                    </span>
-                    <h2 className="text-lg font-bold text-slate-900 mt-0.5">Syllabus Prerequisite & Sequence Auditor</h2>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                          Stage 3 • Plan & Audit Weekly Pacing ({courseCode}: {courseTitle})
+                        </span>
+                        <h2 className="text-lg font-bold text-slate-900 mt-0.5">Syllabus Prerequisite & Sequence Auditor</h2>
+                      </div>
+                      <button
+                        onClick={() => {
+                          const fresh = buildSyllabusFromGraph(graph, oerSources);
+                          setSyllabusText(fresh);
+                          setAuditResult(computeAuditReport(fresh, graph));
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold"
+                      >
+                        Auto-Draft Schedule from Current Map
+                      </button>
+                    </div>
                     <p className="text-xs text-slate-600 mt-1">
-                      Paste your weekly course schedule or OER textbook table of contents below to verify that no topic is taught before its required IAI prerequisites.
+                      Edit or paste your weekly course schedule below to verify that no IAI outcome or subconcept is taught before its required prerequisites.
                     </p>
                     <textarea
-                      rows={6}
+                      rows={8}
                       value={syllabusText}
                       onChange={(e) => setSyllabusText(e.target.value)}
                       className="w-full mt-3 p-3 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500"
@@ -2627,7 +3030,7 @@
                     <div className="space-y-4">
                       <div className="grid grid-cols-3 gap-4">
                         <div className="bg-white border border-slate-200 rounded-xl p-4">
-                          <div className="text-xs font-semibold text-slate-500">IAI Outcome Coverage</div>
+                          <div className="text-xs font-semibold text-slate-500">Graph Node Coverage</div>
                           <div className="text-2xl font-bold text-indigo-700 mt-1">{auditResult.coveragePct}%</div>
                         </div>
                         <div className="bg-white border border-slate-200 rounded-xl p-4">
@@ -2637,7 +3040,7 @@
                           </div>
                         </div>
                         <div className="bg-white border border-slate-200 rounded-xl p-4">
-                          <div className="text-xs font-semibold text-slate-500">Unmapped IAI Nodes</div>
+                          <div className="text-xs font-semibold text-slate-500">Unscheduled Nodes</div>
                           <div className="text-2xl font-bold text-amber-600 mt-1">{auditResult.missingNodes.length}</div>
                         </div>
                       </div>
@@ -2657,7 +3060,7 @@
 
                       {auditResult.missingNodes.length > 0 && (
                         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                          <h3 className="text-sm font-bold text-amber-900 mb-2">Missing Statewide IAI Outcomes</h3>
+                          <h3 className="text-sm font-bold text-amber-900 mb-2">Unscheduled Course Map Nodes</h3>
                           <div className="flex flex-wrap gap-1.5">
                             {auditResult.missingNodes.map((n) => (
                               <span key={n.id} className="px-2.5 py-1 rounded-full bg-white border border-amber-300 text-xs font-medium text-amber-900">
@@ -2680,17 +3083,17 @@
                   <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
                     <div>
                       <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                        Stage 4 • Design Source-Grounded Assessments
+                        Stage 4 • Design Source-Grounded Assessments ({courseCode}: {courseTitle})
                       </span>
                       <h2 className="text-lg font-bold text-slate-900 mt-0.5">OER-Grounded Assessment & Diagnostic Studio</h2>
                       <p className="text-xs text-slate-600">
-                        Generate diagnostic prerequisite-tracing quizzes, multi-node synthesis tasks, and IAI panel rubrics grounded directly in your ingested OER textbook chapters.
+                        Generate diagnostic prerequisite-tracing quizzes, multi-node synthesis tasks, and IAI panel rubrics grounded directly in your active course graph and OER textbook chapters.
                       </p>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Target Concept Node</label>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Target Concept or Subconcept</label>
                         <select
                           value={assessTargetId}
                           onChange={(e) => {
@@ -2701,9 +3104,10 @@
                         >
                           {graph.nodes.map((n) => {
                             const hasOer = (nodeOerCoverageMap[n.id] || []).length > 0;
+                            const tag = n.origin === "subconcept" ? "[SUB] " : "[IAI] ";
                             return (
                               <option key={n.id} value={n.id}>
-                                {n.label} ({n.bloom}){hasOer ? " — [OER Grounded]" : ""}
+                                {tag}{n.label} ({n.bloom}){hasOer ? " — [OER Grounded]" : ""}
                               </option>
                             );
                           })}
@@ -2859,7 +3263,10 @@
               <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
                 <div className="max-w-4xl mx-auto space-y-5">
                   <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                    <h2 className="text-lg font-bold text-slate-900">Cross-Course Articulation & Transfer Mapper</h2>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                      Stage 5 • Cross-Course Articulation & Transfer Mapper
+                    </span>
+                    <h2 className="text-lg font-bold text-slate-900 mt-0.5">Transfer Handoff & Sequence Alignment</h2>
                     <p className="text-xs text-slate-600 mt-1">
                       Compare your active graph (<strong>{courseCode}: {courseTitle}</strong>) against a receiving transfer course or next course in sequence.
                     </p>
@@ -2907,7 +3314,7 @@
                         <div>
                           <div className="text-xs text-slate-500 font-semibold">ARTICULATION BRIDGE</div>
                           <div className="text-base font-bold text-slate-900">
-                            {articulationResult.sourceCode} → {articulationResult.targetCode} ({articulationResult.targetTitle})
+                            {articulationResult.sourceCode} ({articulationResult.sourceTitle}) → {articulationResult.targetCode} ({articulationResult.targetTitle})
                           </div>
                         </div>
                         <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
@@ -2964,7 +3371,7 @@
                         : "border-transparent text-slate-500 hover:text-slate-800")
                     }
                   >
-                    Concept & Prereqs
+                    Concept & Subconcepts
                   </button>
                 </div>
 
@@ -2973,7 +3380,17 @@
                     {!isEditingNode ? (
                       <>
                         <div>
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                            <span
+                              className={
+                                "text-[10px] font-bold px-2 py-0.5 rounded " +
+                                (selectedNode.origin === "subconcept"
+                                  ? "bg-violet-100 text-violet-800"
+                                  : "bg-slate-800 text-white")
+                              }
+                            >
+                              {selectedNode.origin === "subconcept" ? "Supporting Subconcept" : "Official IAI Outcome"}
+                            </span>
                             <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
                               {selectedNode.module}
                             </span>
@@ -2989,12 +3406,20 @@
                           {selectedNode.description}
                         </p>
 
+                        <button
+                          onClick={() => handleExpandSubconcepts(selectedNode)}
+                          disabled={isExpandingSubconcepts}
+                          className="w-full py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
+                        >
+                          {isExpandingSubconcepts ? "Generating Subconcepts..." : "✨ Break Down Into Prerequisite Subconcepts"}
+                        </button>
+
                         <div className="flex gap-2">
                           <button
                             onClick={() => { setEditDraft({ ...selectedNode }); setIsEditingNode(true); }}
                             className="flex-1 py-1.5 px-3 rounded-md border border-slate-300 text-xs font-semibold hover:bg-slate-50"
                           >
-                            Edit Concept
+                            Edit Node
                           </button>
                           <button
                             onClick={handleDeleteSelectedNode}
@@ -3020,7 +3445,7 @@
                                       onClick={() => setSelectedNodeId(src.id)}
                                       className="font-medium text-indigo-700 hover:underline text-left"
                                     >
-                                      ← {src.label}
+                                      ← {src.origin === "subconcept" ? "[SUB] " : ""}{src.label}
                                     </button>
                                     <button
                                       onClick={() => handleRemoveEdge(src.id, selectedNode.id)}
@@ -3045,7 +3470,7 @@
                                 .filter((n) => n.id !== selectedNode.id)
                                 .map((n) => (
                                   <option key={n.id} value={n.id}>
-                                    {n.label}
+                                    {n.origin === "subconcept" ? "[SUB] " : "[IAI] "}{n.label}
                                   </option>
                                 ))}
                             </select>
@@ -3084,6 +3509,17 @@
                     ) : (
                       <div className="space-y-3">
                         <h3 className="text-sm font-bold">Edit Concept Node</h3>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Provenance Classification</label>
+                          <select
+                            value={editDraft.origin || "iai"}
+                            onChange={(e) => setEditDraft({ ...editDraft, origin: e.target.value })}
+                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                          >
+                            <option value="iai">Official IAI Outcome</option>
+                            <option value="subconcept">Supporting Subconcept</option>
+                          </select>
+                        </div>
                         <div>
                           <label className="block text-xs font-semibold mb-1">Concept Label</label>
                           <input
@@ -3142,7 +3578,6 @@
                   </div>
                 ) : (
                   <div className="p-4 overflow-y-auto space-y-4 flex-1">
-                    {/* Matched Adopted OER Textbook Excerpt Banner */}
                     {selectedNodeOerMatches.length > 0 ? (
                       <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
@@ -3247,7 +3682,7 @@
                       />
                     </div>
 
-                    {/* SECTION 2: Concept-Specific Interactive Sandbox & Open Textbooks */}
+                    {/* SECTION 2: Concept-Specific Interactive Sandbox */}
                     <div className="border-t border-slate-200 pt-3 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
@@ -3450,7 +3885,18 @@
           {showAddNodeModal && (
             <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
               <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-3">
-                <h3 className="text-base font-bold">Add New Concept Node</h3>
+                <h3 className="text-base font-bold">Add Concept or Subconcept Node</h3>
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Node Classification</label>
+                  <select
+                    value={newNodeForm.origin}
+                    onChange={(e) => setNewNodeForm({ ...newNodeForm, origin: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                  >
+                    <option value="subconcept">Supporting Subconcept (Scaffolding Step)</option>
+                    <option value="iai">Official IAI Statewide Outcome</option>
+                  </select>
+                </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">Concept Name</label>
                   <input
