@@ -18,7 +18,22 @@
 
   <script type="text/babel">
     const { useState, useMemo, useRef } = React;
-    const E = window.IAIEngine;
+    const E = window.IAIEngine || {};
+
+    const DEFAULT_OER_CATALOG = {
+      "M1 900-1": [
+        { title: "OpenStax Calculus Volume 1", url: "https://openstax.org/details/books/calculus-volume-1", license: "CC BY 4.0", notes: "Limits, Derivatives, Applications of Derivatives, and Introduction to Integration." },
+        { title: "APEX Calculus (LibreTexts)", url: "https://math.libretexts.org/", license: "CC BY-NC 4.0", notes: "Worked examples, interactive WeBWorK exercises, and graphical limit explorations." }
+      ],
+      "S1 900": [
+        { title: "OpenStax Introduction to Sociology 3e", url: "https://openstax.org/details/books/introduction-sociology-3e", license: "CC BY 4.0", notes: "Sociological imagination, theoretical perspectives, culture, socialization, social stratification, race, gender, and institutions." },
+        { title: "LibreTexts Social Sciences OER Hub", url: "https://socialsci.libretexts.org/", license: "CC BY-SA 4.0", notes: "Case studies on social inequality, deviance, and research methods." }
+      ],
+      "P1 900L": [
+        { title: "OpenStax University Physics Volume 1", url: "https://openstax.org/details/books/university-physics-volume-1", license: "CC BY 4.0", notes: "Kinematics, Newton's Laws of Motion, Work and Kinetic Energy, Linear Momentum, Rotational Motion, and Oscillations." },
+        { title: "PhET Interactive Physics Simulations", url: "https://phet.colorado.edu/", license: "CC BY 4.0", notes: "Virtual mechanics labs for projectile motion, forces, energy skate park, and collisions." }
+      ]
+    };
 
     function AlignOerPage() {
       const studio = window.useStudioWorkspace(820);
@@ -117,7 +132,10 @@
         studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, next, null, studio.desiredModuleCount, studio.courseModality, next.length ? studio.aiAuditMap : {});
       };
 
-      const suggestedCatalog = useMemo(() => E.CURATED_OER_CATALOG[studio.selectedPresetKey] || E.CURATED_OER_CATALOG["M1 900-1"], [studio.selectedPresetKey]);
+      const suggestedCatalog = useMemo(() => {
+        const catalogSource = E.CURATED_OER_CATALOG || E.OER_CATALOG || DEFAULT_OER_CATALOG;
+        return catalogSource[studio.selectedPresetKey] || catalogSource["M1 900-1"] || DEFAULT_OER_CATALOG["M1 900-1"];
+      }, [studio.selectedPresetKey]);
 
       return (
         <window.StudioShell activePage="oer" studio={studio}>
