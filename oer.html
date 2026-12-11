@@ -35,10 +35,37 @@
       ]
     };
 
+    const STOP_WORDS = new Set([
+      "the", "and", "for", "with", "from", "into", "that", "this", "will", "able",
+      "students", "using", "based", "concepts", "module", "introduction", "chapter",
+      "section", "part", "overview", "summary", "review", "exercises", "problems",
+      "apply", "explain", "analyze", "evaluate", "understand", "define", "identify", "solve"
+    ]);
+
+    function tokenize(text) {
+      return Array.from(
+        new Set(
+          String(text || "")
+            .toLowerCase()
+            .replace(/[^a-z0-9\s]/g, " ")
+            .split(/\s+/)
+            .filter((w) => w.length >= 4 && !STOP_WORDS.has(w))
+        )
+      );
+    }
+
     function stripHtml(html) {
       const tmp = document.createElement("div");
       tmp.innerHTML = html || "";
       return (tmp.textContent || tmp.innerText || "").replace(/\s+/g, " ").trim();
+    }
+
+    function extractHeadings(html) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = html || "";
+      return Array.from(tmp.querySelectorAll("h1, h2, h3, h4"))
+        .map((el) => (el.textContent || "").replace(/\s+/g, " ").trim())
+        .filter((t) => t.length > 2 && t.length < 120);
     }
 
     function parsePressbooksXml(xmlText, fallbackFilename) {
@@ -54,7 +81,7 @@
       const bookDesc = stripHtml(channel?.querySelector(":scope > description")?.textContent || "");
 
       let detectedLicense = "CC BY 4.0";
-      const allTextSample = xmlText.slice(0, 12000).toLowerCase();
+      const allTextSample = xmlText.slice(0, 15000).toLowerCase();
       if (allTextSample.includes("by-nc-sa")) detectedLicense = "CC BY-NC-SA 4.0";
       else if (allTextSample.includes("by-nc")) detectedLicense = "CC BY-NC 4.0";
       else if (allTextSample.includes("by-sa")) detectedLicense = "CC BY-SA 4.0";
@@ -76,7 +103,7 @@
         const postType = item.getElementsByTagName("wp:post_type")[0]?.textContent?.trim() || "";
         const status = item.getElementsByTagName("wp:status")[0]?.textContent?.trim() || "publish";
         if (status === "trash") return;
-        if (!["chapter", "part", "front-matter", "back-matter", ""].includes(postType)) return;
+        if (!["chapter", "front-matter", "back-matter"].includes(postType)) return;
 
         const title = item.querySelector("title")?.textContent?.trim();
         if (!title) return;
@@ -85,30 +112,123 @@
         const parentId = item.getElementsByTagName("wp:post_parent")[0]?.textContent?.trim();
         const encoded = item.getElementsByTagName("content:encoded")[0]?.textContent || item.querySelector("description")?.textContent || "";
         const plainContent = stripHtml(encoded);
+        const headings = extractHeadings(encoded);
         const wordCount = plainContent ? plainContent.split(/\s+/).length : 0;
 
-        if (postType !== "part") {
-          chapters.push({
-            title,
-            url: link,
-            part: partMap[parentId] || "",
-            wordCount,
-            excerpt: plainContent.slice(0, 320)
-          });
-        }
+        chapters.push({
+          title,
+          url: link,
+          part: partMap[parentId] || "",
+          postType,
+          wordCount,
+          headings: headings.slice(0, 12),
+          excerpt: plainContent.slice(0, 600),
+          searchIndex: (title + " " + headings.join(" ") + " " + plainContent.slice(0, 2500)).toLowerCase()
+        });
       });
 
-      const tocSummary = chapters.length
-        ? chapters.map((c) => (c.part ? c.part + ": " : "") + c.title + (c.excerpt ? " — " + c.excerpt.slice(0, 140) : "")).join("\n")
-        : bookDesc || stripHtml(xmlText).slice(0, 4000);
+      // Build full-book TOC summary without truncating later chapters
+      const fullToc = chapters.length
+        ? chapters
+            .map((c, idx) => (idx + 1) + ". " + (c.part ? "[" + c.part + "] " : "") + c.title + " (" + c.wordCount + "w)" + (c.headings.length ? " — Subheadings: " + c.headings.slice(0, 5).join("; ") : ""))
+            .join("\n")
+        : bookDesc || stripHtml(xmlText).slice(0, 6000);
 
       return {
         title: bookTitle,
         url: bookUrl,
         license: detectedLicense,
         chapters,
-        notes: tocSummary.slice(0, 6500)
+        notes: fullToc
       };
+    }
+
+    function runDeterministicChapterAudit(nodes, sources) {
+      const map = {};
+      nodes.forEach((node) => {
+        const labelTokens = tokenize(node.label);
+        const descTokens = tokenize(node.description);
+        const allTokens = Array.from(new Set([...labelTokens, ...descTokens]));
+
+        let bestScore = 0;
+        const matchedRefs = [];
+
+        sources.forEach((src) => {
+          if (Array.isArray(src.chapters) && src.chapters.length > 0) {
+            src.chapters.forEach((ch) => {
+              const titleLower = (ch.title + " " + (ch.headings || []).join(" ")).toLowerCase();
+              const bodyLower = ch.searchIndex || (titleLower + " " + (ch.excerpt || "")).toLowerCase();
+
+              const titleHits = labelTokens.filter((t) => titleLower.includes(t));
+              const bodyHits = allTokens.filter((t) => bodyLower.includes(t));
+              const titleRatio = labelTokens.length ? titleHits.length / labelTokens.length : 0;
+              const bodyRatio = allTokens.length ? bodyHits.length / allTokens.length : 0;
+
+              // Score distinguishes dedicated chapter coverage from passing mentions
+              const score = titleRatio * 0.65 + bodyRatio * 0.35;
+              if (titleHits.length >= 1 || bodyHits.length >= 2) {
+                matchedRefs.push({
+                  sourceTitle: src.title,
+                  chapterTitle: ch.title,
+                  url: ch.url || src.url || "",
+                  wordCount: ch.wordCount || 0,
+                  titleHits: titleHits.length,
+                  score
+                });
+                if (score > bestScore) bestScore = score;
+              }
+            });
+          } else {
+            const textLower = (src.title + " " + (src.notes || "")).toLowerCase();
+            const labelHits = labelTokens.filter((t) => textLower.includes(t));
+            const allHits = allTokens.filter((t) => textLower.includes(t));
+            const score = (labelTokens.length ? (labelHits.length / labelTokens.length) * 0.6 : 0) +
+                          (allTokens.length ? (allHits.length / allTokens.length) * 0.4 : 0);
+            if (labelHits.length >= 1 || allHits.length >= 2) {
+              matchedRefs.push({
+                sourceTitle: src.title,
+                chapterTitle: src.title,
+                url: src.url || "",
+                wordCount: 1000,
+                titleHits: labelHits.length,
+                score
+              });
+              if (score > bestScore) bestScore = score;
+            }
+          }
+        });
+
+        matchedRefs.sort((a, b) => b.score - a.score);
+        const topRefs = matchedRefs.slice(0, 3);
+        const topMatch = topRefs[0];
+
+        if (topMatch && (topMatch.score >= 0.55 || (topMatch.titleHits >= 1 && topMatch.wordCount >= 600 && topMatch.score >= 0.42))) {
+          map[node.id] = {
+            status: "full",
+            label: "Full Coverage",
+            rationale: "Dedicated chapter coverage in \"" + topMatch.chapterTitle + "\" (" + topRefs.length + " matching section" + (topRefs.length > 1 ? "s" : "") + ").",
+            suggestedCitation: topRefs.map((r) => r.chapterTitle).join("; "),
+            matchedChapters: topRefs
+          };
+        } else if (topMatch && topMatch.score >= 0.22) {
+          map[node.id] = {
+            status: "partial",
+            label: "Partial Coverage",
+            rationale: "Referenced in \"" + topMatch.chapterTitle + "\", but lacks full standalone depth across all outcome sub-skills.",
+            suggestedCitation: topRefs.map((r) => r.chapterTitle).join("; "),
+            matchedChapters: topRefs
+          };
+        } else {
+          map[node.id] = {
+            status: "uncovered",
+            label: "Uncovered",
+            rationale: "No chapter or section in the attached OER sources directly addresses \"" + node.label + "\".",
+            suggestedCitation: "",
+            matchedChapters: []
+          };
+        }
+      });
+      return map;
     }
 
     function AlignOerPage() {
@@ -130,31 +250,34 @@
         try {
           if (studio.apiKey) {
             const prompt =
-              "Audit how thoroughly these OER materials cover each IAI course outcome:\n" +
-              "Concepts:\n" + studio.graph.nodes.map((n) => n.id + " | " + n.label + ": " + n.description).join("\n") + "\n" +
-              "OER Sources:\n" + sourcesToAudit.map((s) => s.id + " | " + s.title + " (" + s.license + ") URL: " + (s.url || "N/A") + " — " + (s.notes || "")).join("\n") + "\n" +
-              'Return JSON: { "audit": [{ "conceptId": "...", "status": "full|partial|uncovered", "rationale": "...", "suggestedCitation": "..." }] }';
+              "Audit how thoroughly these OER materials cover each IAI course outcome. Be strict: mark 'full' ONLY if a dedicated chapter/section thoroughly teaches the outcome, 'partial' if only briefly mentioned or missing higher-order depth, and 'uncovered' if absent:\n" +
+              "Concepts:\n" + studio.graph.nodes.map((n) => n.id + " | " + n.label + " (Bloom: " + n.bloom + "): " + n.description).join("\n") + "\n" +
+              "OER Sources & Full Chapter Index:\n" + sourcesToAudit.map((s) => s.id + " | " + s.title + " (" + s.license + ") URL: " + (s.url || "N/A") + "\n" + (s.notes || "")).join("\n\n") + "\n" +
+              'Return JSON: { "audit": [{ "conceptId": "...", "status": "full|partial|uncovered", "rationale": "...", "suggestedCitation": "Exact Chapter Title(s)" }] }';
             const res = await studio.callGeminiJson(prompt);
             if (res?.data?.audit?.length) {
+              const fallbackLocal = runDeterministicChapterAudit(studio.graph.nodes, sourcesToAudit);
               const map = {};
               res.data.audit.forEach((a) => {
                 map[a.conceptId] = {
                   status: a.status,
                   label: a.status === "full" ? "Full Coverage" : a.status === "partial" ? "Partial Coverage" : "Uncovered",
                   rationale: a.rationale,
-                  suggestedCitation: a.suggestedCitation
+                  suggestedCitation: a.suggestedCitation,
+                  matchedChapters: fallbackLocal[a.conceptId]?.matchedChapters || []
                 };
               });
               studio.setAiAuditMap(map);
               studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, sourcesToAudit, null, studio.desiredModuleCount, studio.courseModality, map);
-              studio.setStatusBanner("Completed AI OER coverage audit across " + studio.graph.nodes.length + " outcomes.");
+              studio.setStatusBanner("Completed strict AI OER coverage audit across " + studio.graph.nodes.length + " outcomes.");
               setIsAuditingOer(false);
               return;
             }
           }
-          studio.setAiAuditMap({});
-          studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, sourcesToAudit, null, studio.desiredModuleCount, studio.courseModality, {});
-          studio.setStatusBanner("Re-evaluated OER coverage across " + studio.graph.nodes.length + " outcomes.");
+          const localMap = runDeterministicChapterAudit(studio.graph.nodes, sourcesToAudit);
+          studio.setAiAuditMap(localMap);
+          studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, sourcesToAudit, null, studio.desiredModuleCount, studio.courseModality, localMap);
+          studio.setStatusBanner("Audited chapter-level OER coverage across " + studio.graph.nodes.length + " outcomes.");
         } finally {
           setIsAuditingOer(false);
         }
@@ -207,7 +330,7 @@
             }
           }
 
-          const text = rawText.slice(0, 6000);
+          const text = rawText.slice(0, 12000);
           addOerSource({
             id: "oer_" + Date.now().toString(36),
             type: "Uploaded File",
@@ -224,8 +347,12 @@
       const handleRemoveOerSource = (id) => {
         const next = studio.oerSources.filter((s) => s.id !== id);
         studio.setOerSources(next);
-        if (!next.length) studio.setAiAuditMap({});
-        studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, next, null, studio.desiredModuleCount, studio.courseModality, next.length ? studio.aiAuditMap : {});
+        if (!next.length) {
+          studio.setAiAuditMap({});
+          studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, [], null, studio.desiredModuleCount, studio.courseModality, {});
+        } else {
+          handleAuditOerCoverage(next);
+        }
       };
 
       const suggestedCatalog = useMemo(() => {
@@ -242,7 +369,7 @@
                   <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Stage 3 • Open Educational Resources Alignment</div>
                   <h2 className="text-lg font-bold text-slate-900 mt-0.5">OER Library & Outcome Coverage Matrix</h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Attach OpenStax, LibreTexts, or upload a <strong>Pressbooks WXR XML</strong> export. Chapter links and depth ratings sync automatically to <a href="plan.html" className="text-indigo-600 font-semibold hover:underline">2. Course Plan</a>.
+                    Attach OpenStax, LibreTexts, or upload a <strong>Pressbooks WXR XML</strong> export. Chapter links and depth ratings sync directly to <a href="plan.html" className="text-indigo-600 font-semibold hover:underline">2. Course Plan</a>.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -309,7 +436,7 @@
                       <div className="p-3 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-2">
                         <div className="text-[11px] font-bold text-indigo-950">Import Pressbooks WXR XML or Text File</div>
                         <p className="text-[11px] text-indigo-900 leading-relaxed">
-                          Upload a Pressbooks <code className="bg-white px-1 rounded">.xml</code> export to automatically extract parts, chapters, word counts, and direct chapter URLs.
+                          Upload a Pressbooks <code className="bg-white px-1 rounded">.xml</code> export to index every chapter, heading, word count, and direct chapter URL.
                         </p>
                         <input ref={oerFileInputRef} type="file" accept=".xml,.txt,.md,.csv,.html,text/xml,application/xml" onChange={handleOerFileUpload} className="hidden" />
                         <button
@@ -397,7 +524,7 @@
 
                   <div className="space-y-2">
                     {studio.graph.nodes.map((n) => {
-                      const audit = studio.nodeOerAuditMap[n.id] || { status: "uncovered", label: "Uncovered", rationale: "" };
+                      const audit = studio.aiAuditMap?.[n.id] || studio.nodeOerAuditMap[n.id] || { status: "uncovered", label: "Uncovered", rationale: "" };
                       const badgeCls = audit.status === "full" ? "bg-emerald-100 text-emerald-800 border-emerald-300" : audit.status === "partial" ? "bg-amber-100 text-amber-800 border-amber-300" : "bg-slate-100 text-slate-600 border-slate-300";
                       return (
                         <div key={n.id} className="p-3 rounded-lg border border-slate-200 flex items-start justify-between gap-3">
@@ -407,9 +534,23 @@
                               <span className="text-[10px] font-semibold text-slate-500">({n.module} • {n.bloom})</span>
                             </div>
                             <p className="text-[11px] text-slate-600 leading-relaxed">{audit.rationale}</p>
-                            {audit.suggestedCitation && (
+                            {Array.isArray(audit.matchedChapters) && audit.matchedChapters.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                {audit.matchedChapters.map((ch, idx) =>
+                                  ch.url ? (
+                                    <a key={idx} href={ch.url} target="_blank" rel="noreferrer" className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:underline">
+                                      {ch.chapterTitle} ↗
+                                    </a>
+                                  ) : (
+                                    <span key={idx} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                      {ch.chapterTitle}
+                                    </span>
+                                  )
+                                )}
+                              </div>
+                            ) : audit.suggestedCitation ? (
                               <div className="text-[10px] font-semibold text-indigo-700">Aligned OER: {audit.suggestedCitation}</div>
-                            )}
+                            ) : null}
                           </div>
                           <span className={"text-[10px] font-bold uppercase px-2 py-0.5 rounded border shrink-0 " + badgeCls}>{audit.label}</span>
                         </div>
