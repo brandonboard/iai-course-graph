@@ -40,7 +40,7 @@
       { title: "Reading IAI Course Descriptor", detail: "Tokenizing learning outcomes and statewide articulation scope..." },
       { title: "Extracting Core Concepts & Bloom Levels", detail: "Assigning cognitive rigor and W3C SKOS identifiers..." },
       { title: "Inferring Prerequisite Dependencies", detail: "Linking foundational concepts to downstream competencies..." },
-      { title: "Verifying Acyclic DAG Topology", detail: "Eliminating circular references and building serpentine tier flow..." }
+      { title: "Verifying Acyclic DAG Topology", detail: "Eliminating circular references and fitting serpentine tier flow..." }
     ];
 
     const IAI_PRESETS = {
@@ -215,7 +215,7 @@
     }
 
     function computeAcyclicLayout(nodes, edges, targetViewportWidth = 960) {
-      if (!nodes.length) return { nodes: [], edges: [], rowGuides: [] };
+      if (!nodes.length) return { nodes: [], edges: [] };
       const nodeMap = new Map(nodes.map((n) => [n.id, { ...n, height: estimateNodeHeight(n) }]));
       const validEdges = [];
       const adj = new Map(nodes.map((n) => [n.id, []]));
@@ -273,9 +273,9 @@
       const COL_GAP = 54;
       const COL_PITCH = NODE_WIDTH + COL_GAP;
       const ROW_VERTICAL_GAP = 22;
-      const BAND_GAP = 64;
+      const BAND_GAP = 52;
       const LEFT_MARGIN = 36;
-      const TOP_MARGIN = 38;
+      const TOP_MARGIN = 32;
 
       const usableW = Math.max(520, targetViewportWidth - LEFT_MARGIN * 2);
       const maxColsPerBand = Math.max(2, Math.min(5, Math.floor((usableW + COL_GAP) / COL_PITCH)));
@@ -295,15 +295,11 @@
         colNodes.forEach((id, idx) => tempOrderY.set(id, idx * 100));
       });
 
-      // Group columns into serpentine rows:
-      // Band 0 (even): Left -> Right
-      // Band 1 (odd):  Right -> Left (so the start of Band 1 sits directly beneath the end of Band 0)
       const bands = [];
       for (let i = 0; i < sortedCols.length; i += maxColsPerBand) {
         bands.push(sortedCols.slice(i, i + maxColsPerBand));
       }
 
-      const rowGuides = [];
       let currentBandTop = TOP_MARGIN;
 
       bands.forEach((bandCols, bandIdx) => {
@@ -314,14 +310,6 @@
           return sumH + Math.max(0, ids.length - 1) * ROW_VERTICAL_GAP;
         });
         const maxBandHeight = Math.max(110, ...colHeights);
-
-        rowGuides.push({
-          bandIdx,
-          top: currentBandTop,
-          height: maxBandHeight,
-          isReversed,
-          colCount: bandCols.length
-        });
 
         bandCols.forEach((colIdx, seqPosInBand) => {
           const visualSlot = isReversed ? maxColsPerBand - 1 - seqPosInBand : seqPosInBand;
@@ -343,7 +331,7 @@
         currentBandTop += maxBandHeight + BAND_GAP;
       });
 
-      return { nodes: Array.from(nodeMap.values()), edges: validEdges, rowGuides };
+      return { nodes: Array.from(nodeMap.values()), edges: validEdges };
     }
 
     function parseDescriptionLocally(code, title, description, viewportWidth) {
@@ -543,68 +531,309 @@
       );
     }
 
-    function buildStandaloneSimHtml(node, meta) {
+    // Domain-specific interactive OER micro-simulations tailored to each concept
+    function buildConceptSpecificSimHtml(node, meta, prereqs) {
       const safeTitle = (node.label || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const safeDesc = (node.description || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
       const safeCode = (meta.code || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-      const safeBloom = (node.bloom || "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const lbl = (node.label || "").toLowerCase();
+      const prereqList = prereqs.length ? prereqs.map((p) => p.label).join(", ") : "Course Entry Concept";
+
+      let widgetBody = "";
+      let widgetScript = "";
+
+      if (/limit|continuity|derivative|slope|chain|implicit|mvt|application/.test(lbl)) {
+        // Calculus Secant-to-Tangent & Local Linearity Interactive Lab
+        widgetBody = `
+          <div class="box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label style="margin:0;">Secant Step Size (Δx): <span id="dxVal">1.50</span></label>
+              <span style="font-size:11px;color:#4f46e5;font-weight:700;">f(x) = 0.25x² + 1 at x = 2</span>
+            </div>
+            <input id="dxSlider" type="range" min="0.05" max="2.0" step="0.05" value="1.5" oninput="drawCalc(this.value)" />
+            <canvas id="calcCanvas" width="320" height="150" style="width:100%;background:#fff;border:1px solid #cbd5e1;border-radius:8px;margin-top:8px;"></canvas>
+            <div id="slopeReadout" style="margin-top:8px;font-size:12px;font-weight:600;color:#1e293b;"></div>
+          </div>`;
+        widgetScript = `
+          function drawCalc(dxStr) {
+            var dx = parseFloat(dxStr);
+            document.getElementById('dxVal').textContent = dx.toFixed(2);
+            var c = document.getElementById('calcCanvas');
+            var ctx = c.getContext('2d');
+            ctx.clearRect(0,0,c.width,c.height);
+            var f = function(x){ return 0.25*x*x + 1; };
+            var toX = function(x){ return 30 + x * 60; };
+            var toY = function(y){ return 135 - y * 24; };
+            ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(20,135); ctx.lineTo(310,135); ctx.moveTo(30,10); ctx.lineTo(30,140); ctx.stroke();
+            ctx.strokeStyle = '#4f46e5'; ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            for (var x=0; x<=4.4; x+=0.1) {
+              if (x===0) ctx.moveTo(toX(x), toY(f(x))); else ctx.lineTo(toX(x), toY(f(x)));
+            }
+            ctx.stroke();
+            var x0 = 2, y0 = f(x0), x1 = x0 + dx, y1 = f(x1);
+            var secSlope = (y1 - y0) / dx;
+            ctx.strokeStyle = '#e11d48'; ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(toX(0.4), toY(y0 + secSlope*(0.4 - x0)));
+            ctx.lineTo(toX(4.3), toY(y0 + secSlope*(4.3 - x0)));
+            ctx.stroke();
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath(); ctx.arc(toX(x0), toY(y0), 4, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#e11d48';
+            ctx.beginPath(); ctx.arc(toX(x1), toY(y1), 4, 0, Math.PI*2); ctx.fill();
+            document.getElementById('slopeReadout').textContent =
+              'Secant slope = ' + secSlope.toFixed(3) + '  |  Exact tangent f\\'(2) = 1.000  |  Error = ' + Math.abs(secSlope - 1).toFixed(3);
+          }
+          drawCalc(1.5);`;
+      } else if (/integral|antiderivative|fundamental|area|volume/.test(lbl)) {
+        // Riemann Sum Subinterval Approximator
+        widgetBody = `
+          <div class="box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label style="margin:0;">Subintervals (n): <span id="nVal">4</span></label>
+              <select id="ruleSel" onchange="drawRiemann()" style="font-size:11px;padding:2px 6px;border-radius:4px;border:1px solid #cbd5e1;">
+                <option value="left">Left Riemann Sum</option>
+                <option value="mid" selected>Midpoint Rule</option>
+                <option value="right">Right Riemann Sum</option>
+              </select>
+            </div>
+            <input id="nSlider" type="range" min="2" max="24" step="1" value="4" oninput="drawRiemann()" />
+            <canvas id="riemannCanvas" width="320" height="150" style="width:100%;background:#fff;border:1px solid #cbd5e1;border-radius:8px;margin-top:8px;"></canvas>
+            <div id="areaReadout" style="margin-top:8px;font-size:12px;font-weight:600;color:#1e293b;"></div>
+          </div>`;
+        widgetScript = `
+          function drawRiemann() {
+            var n = parseInt(document.getElementById('nSlider').value, 10);
+            var rule = document.getElementById('ruleSel').value;
+            document.getElementById('nVal').textContent = n;
+            var c = document.getElementById('riemannCanvas');
+            var ctx = c.getContext('2d');
+            ctx.clearRect(0,0,c.width,c.height);
+            var f = function(x){ return 0.5*x*x + 0.5; };
+            var a = 0, b = 3, dx = (b - a)/n;
+            var toX = function(x){ return 28 + x * 88; };
+            var toY = function(y){ return 135 - y * 22; };
+            var approx = 0;
+            for (var i=0; i<n; i++) {
+              var sampleX = rule==='left' ? a+i*dx : rule==='right' ? a+(i+1)*dx : a+(i+0.5)*dx;
+              var h = f(sampleX);
+              approx += h * dx;
+              ctx.fillStyle = 'rgba(79,70,229,0.22)';
+              ctx.strokeStyle = '#4f46e5';
+              var rx = toX(a + i*dx), rw = dx * 88, ry = toY(h), rh = 135 - ry;
+              ctx.fillRect(rx, ry, rw, rh);
+              ctx.strokeRect(rx, ry, rw, rh);
+            }
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (var x=0; x<=3.1; x+=0.08) {
+              if (x===0) ctx.moveTo(toX(x), toY(f(x))); else ctx.lineTo(toX(x), toY(f(x)));
+            }
+            ctx.stroke();
+            var exact = 0.5*(27/3) + 0.5*3;
+            document.getElementById('areaReadout').textContent =
+              'Approx Area = ' + approx.toFixed(3) + '  |  Exact ∫₀³ f(x)dx = ' + exact.toFixed(3);
+          }
+          drawRiemann();`;
+      } else if (/selection|repetition|loop|array|function|algorithm|variable|record|testing/.test(lbl)) {
+        // CS1 Interactive Trace & Logic Sandbox
+        widgetBody = `
+          <div class="box">
+            <label>Interactive Code Execution & Boundary Tester</label>
+            <div style="display:flex;gap:8px;margin-bottom:8px;">
+              <div style="flex:1;">
+                <span style="font-size:11px;color:#475569;">Input Score (x): <strong id="scoreVal">78</strong></span>
+                <input id="scoreIn" type="range" min="0" max="105" value="78" oninput="runTrace()" />
+              </div>
+              <div style="flex:1;">
+                <span style="font-size:11px;color:#475569;">Loop Iterations (n): <strong id="loopVal">4</strong></span>
+                <input id="loopIn" type="range" min="1" max="8" value="4" oninput="runTrace()" />
+              </div>
+            </div>
+            <pre id="traceOut" style="background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;font-size:11.5px;line-height:1.45;margin:0;overflow-x:auto;"></pre>
+          </div>`;
+        widgetScript = `
+          function runTrace() {
+            var x = parseInt(document.getElementById('scoreIn').value, 10);
+            var n = parseInt(document.getElementById('loopIn').value, 10);
+            document.getElementById('scoreVal').textContent = x;
+            document.getElementById('loopVal').textContent = n;
+            var branch = x > 100 ? 'INVALID_RANGE (>100)' : x >= 70 ? 'PASS_BRANCH (x >= 70)' : 'REMEDIATE_BRANCH (x < 70)';
+            var sum = 0, steps = [];
+            for (var i=0; i<n; i++) { sum += (i+1); steps.push('i=' + i + '→sum=' + sum); }
+            document.getElementById('traceOut').textContent =
+              '1. Selection Branch: ' + branch + '\\n' +
+              '2. Loop Trace (0..n-1): ' + steps.join(', ') + '\\n' +
+              '3. Final Postcondition: count=' + n + ', accumulator=' + sum;
+          }
+          runTrace();`;
+      } else if (/cell|membrane|osmosis|energetic|mitosis|genetic|evolution|ecology|scientific|chemistry/.test(lbl)) {
+        // Biology Osmosis & Population Dynamics Lab
+        widgetBody = `
+          <div class="box">
+            <label>External Solute Concentration: <span id="solVal">300</span> mOsm/L</label>
+            <input id="solSlider" type="range" min="100" max="600" step="25" value="300" oninput="updateBio(this.value)" />
+            <div style="display:flex;align-items:center;justify-content:space-around;margin-top:10px;background:#fff;padding:12px;border-radius:8px;border:1px solid #cbd5e1;">
+              <div id="cellCircle" style="width:74px;height:74px;border-radius:999px;background:#bfdbfe;border:3px solid #2563eb;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#1e3a8a;transition:all 0.25s;">300 mOsm</div>
+              <div id="bioStatus" style="font-size:12px;max-width:195px;color:#1e293b;line-height:1.4;"></div>
+            </div>
+          </div>`;
+        widgetScript = `
+          function updateBio(vStr) {
+            var ext = parseInt(vStr, 10);
+            document.getElementById('solVal').textContent = ext;
+            var cell = document.getElementById('cellCircle');
+            var st = document.getElementById('bioStatus');
+            if (ext < 275) {
+              cell.style.width = '94px'; cell.style.height = '94px'; cell.style.background = '#93c5fd';
+              st.innerHTML = '<strong>Hypotonic Environment:</strong> Net water influx swells cell (turgor/lysis risk).';
+            } else if (ext > 325) {
+              cell.style.width = '54px'; cell.style.height = '54px'; cell.style.background = '#fecaca';
+              st.innerHTML = '<strong>Hypertonic Environment:</strong> Net water efflux shrinks cell (crenation/plasmolysis).';
+            } else {
+              cell.style.width = '74px'; cell.style.height = '74px'; cell.style.background = '#bbf7d0';
+              st.innerHTML = '<strong>Isotonic Equilibrium:</strong> Equal water flux in and out; cell volume stable.';
+            }
+          }
+          updateBio(300);`;
+      } else {
+        // Concept Mastery & Prerequisite Dependency Explorer for custom topics
+        widgetBody = `
+          <div class="box">
+            <label>Concept Prerequisite & Application Scenario Tester</label>
+            <p style="font-size:12px;color:#334155;margin:4px 0 8px;"><strong>Unlocked From:</strong> ${prereqList}</p>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button onclick="showStage(1)" style="margin:0;font-size:11px;padding:6px 10px;">1. Check Prerequisites</button>
+              <button onclick="showStage(2)" style="margin:0;font-size:11px;padding:6px 10px;background:#059669;">2. Worked Example</button>
+              <button onclick="showStage(3)" style="margin:0;font-size:11px;padding:6px 10px;background:#d97706;">3. Common Misconception</button>
+            </div>
+            <div id="stageBox" style="margin-top:8px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:12px;color:#1e293b;line-height:1.45;">
+              Click a stage above to inspect worked reasoning for <strong>${safeTitle}</strong>.
+            </div>
+          </div>`;
+        widgetScript = `
+          function showStage(s) {
+            var b = document.getElementById('stageBox');
+            if (s===1) b.innerHTML = '<strong>Prerequisite Check:</strong> Before attempting ${safeTitle}, verify mastery of <em>${prereqList}</em>.';
+            if (s===2) b.innerHTML = '<strong>Worked Strategy:</strong> Identify given conditions, map to ${safeTitle} principles, and justify each step at the <em>${node.bloom}</em> level.';
+            if (s===3) b.innerHTML = '<strong>Watch Out:</strong> Students often skip verifying boundary conditions from <em>${prereqList}</em> before applying shortcuts.';
+          }`;
+      }
 
       return [
         "<!DOCTYPE html>",
         '<html lang="en">',
         "<head>",
         '<meta charset="UTF-8" />',
-        "<title>" + safeTitle + " — Interactive OER Micro-Simulation</title>",
+        "<title>" + safeTitle + " — Interactive OER Sandbox</title>",
         "<style>",
-        "  body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 20px; }",
-        "  .card { max-width: 680px; margin: 0 auto; background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }",
-        "  .badge { display: inline-block; background: #eef2ff; color: #4338ca; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }",
-        "  h2 { margin: 8px 0 6px; font-size: 20px; }",
-        "  p { color: #475569; font-size: 14px; line-height: 1.5; }",
-        "  .box { background: #f1f5f9; border-radius: 8px; padding: 14px; margin: 14px 0; }",
-        "  label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px; }",
+        "  body { font-family: system-ui, sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 12px; }",
+        "  .card { background: white; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }",
+        "  .badge { display: inline-block; background: #eef2ff; color: #4338ca; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }",
+        "  h2 { margin: 6px 0 4px; font-size: 16px; }",
+        "  p { color: #475569; font-size: 12.5px; line-height: 1.45; margin: 4px 0 8px; }",
+        "  .box { background: #f1f5f9; border-radius: 8px; padding: 11px; margin-top: 8px; }",
+        "  label { font-size: 12px; font-weight: 700; display: block; margin-bottom: 5px; }",
         "  input[type=range] { width: 100%; }",
-        "  .meter { height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 8px; }",
-        "  .fill { height: 100%; background: #4f46e5; width: 50%; transition: width 0.2s; }",
-        "  button { background: #4f46e5; color: white; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; margin-top: 8px; }",
-        "  button:hover { background: #4338ca; }",
-        "  .feedback { margin-top: 10px; font-size: 13px; font-weight: 600; color: #059669; }",
+        "  button { background: #4f46e5; color: white; border: none; padding: 7px 12px; border-radius: 6px; font-weight: 600; cursor: pointer; }",
         "</style>",
         "</head>",
         "<body>",
         '<div class="card">',
-        '  <span class="badge">' + safeCode + " • Bloom: " + safeBloom + "</span>",
+        '  <span class="badge">' + safeCode + " • Bloom: " + node.bloom + "</span>",
         "  <h2>" + safeTitle + "</h2>",
         "  <p>" + safeDesc + "</p>",
-        '  <div class="box">',
-        '    <label for="param">Interactive Concept Parameter Explorer: <span id="val">50</span>%</label>',
-        '    <input id="param" type="range" min="0" max="100" value="50" oninput="updateSim(this.value)" />',
-        '    <div class="meter"><div id="bar" class="fill"></div></div>',
-        '    <p id="insight" style="margin-top:10px;font-size:13px;">Adjust the parameter to observe boundary behavior.</p>',
-        "  </div>",
-        '  <div class="box">',
-        "    <label>Formative Self-Check</label>",
-        '    <p style="margin:4px 0 8px;">Which cognitive action best aligns with mastering <strong>' + safeTitle + "</strong> at the <em>" + safeBloom + "</em> level?</p>",
-        '    <button onclick="checkAns(true)">Apply principles &amp; justify reasoning</button>',
-        '    <button style="background:#64748b;margin-left:6px;" onclick="checkAns(false)">Memorize isolated vocabulary only</button>',
-        '    <div id="fb" class="feedback"></div>',
-        "  </div>",
+        widgetBody,
         "</div>",
         "<scr" + "ipt>",
-        "  function updateSim(v) {",
-        "    document.getElementById('val').textContent = v;",
-        "    document.getElementById('bar').style.width = v + '%';",
-        "    var msg = v < 30 ? 'Low-regime behavior: verify foundational assumptions.' : v > 75 ? 'Upper-regime behavior: test edge cases and limits.' : 'Mid-regime behavior: observe steady proportional response.';",
-        "    document.getElementById('insight').textContent = msg;",
-        "  }",
-        "  function checkAns(ok) {",
-        "    var fb = document.getElementById('fb');",
-        "    fb.style.color = ok ? '#059669' : '#dc2626';",
-        "    fb.textContent = ok ? 'Correct! Aligned with " + safeBloom + " outcome.' : 'Not quite — deeper conceptual transfer expected.';",
-        "  }",
+        widgetScript,
         "</scr" + "ipt>",
         "</body>",
         "</html>"
+      ].join("\n");
+    }
+
+    function buildLocalClassroomResource(activityType, node, meta, prereqs, customNotes) {
+      const prereqNames = prereqs.length ? prereqs.map((p) => p.label).join(", ") : "foundational course concepts";
+      const noteLine = customNotes.trim() ? "\nInstructor Focus Note: " + customNotes.trim() + "\n" : "";
+
+      if (activityType === "exit_ticket") {
+        return [
+          "# 3-Minute Exit Ticket: " + node.label,
+          "**Course:** " + meta.code + " (" + meta.title + ") | **Target Bloom Level:** " + node.bloom,
+          "**Prerequisite Check:** Links back to *" + prereqNames + "*",
+          noteLine,
+          "### Student Prompt (Project on Screen or Paste in Canvas Quiz)",
+          "1. **Conceptual Check (1 pt):** In 1–2 sentences, explain how **" + node.label + "** builds directly upon *" + prereqNames + "*.",
+          "2. **Quick Application (2 pts):** Solve/analyze a standard case of **" + node.label + "**, showing the key intermediate step where errors usually occur.",
+          "3. **Confidence & Muddiest Point (1 pt):** Circle one: [ Ready to move on | Need 1 more example | Stuck on prerequisite ] — What part needs clarification next class?",
+          "",
+          "---",
+          "### Instructor Grading & Triage Key",
+          "- **Full Credit (3/3):** Correctly verifies prerequisite conditions from *" + prereqNames + "* before executing **" + node.label + "**.",
+          "- **Common Misconception:** Students jump straight to formulas without checking assumptions from *" + prereqNames + "*. If >30% miss Q2, open next class with a 5-minute warm-up on *" + prereqNames + "*."
+        ].join("\n");
+      }
+
+      if (activityType === "worked_problems") {
+        return [
+          "# Classroom Problem Set & Answer Key: " + node.label,
+          "**Course:** " + meta.code + " (" + meta.title + ") | **Bloom Rigor:** " + node.bloom,
+          noteLine,
+          "### Part A: Guided Warm-Up (Prerequisite Bridge)",
+          "**Problem 1:** Before applying **" + node.label + "**, verify the required conditions from *" + prereqNames + "*. Identify which condition would invalidate the standard approach if violated.",
+          "- *Solution:* Explicitly check domain/continuity/boundary assumptions from *" + prereqNames + "*. Without those conditions holding, downstream conclusions for **" + node.label + "** cannot be guaranteed.",
+          "",
+          "### Part B: Core Competency Problem (" + node.bloom + " Level)",
+          "**Problem 2:** Apply **" + node.label + "** (" + node.description + ") to a complete multi-step problem. Annotate each step with the rule or principle used.",
+          "- *Solution Rubric:*",
+          "  - Step 1 (Setup — 2 pts): Translates problem statement and states assumptions.",
+          "  - Step 2 (Execution — 4 pts): Applies **" + node.label + "** accurately without algebraic or logical slips.",
+          "  - Step 3 (Interpretation — 2 pts): Explains what the result means in context.",
+          "",
+          "### Part C: Transfer Challenge",
+          "**Problem 3:** Modify one parameter in Problem 2 so that a boundary case occurs. Re-solve and compare the behavior."
+        ].join("\n");
+      }
+
+      if (activityType === "group_activity") {
+        return [
+          "# 15-Minute Think-Pair-Share Lab: " + node.label,
+          "**Course:** " + meta.code + " (" + meta.title + ") | **Format:** Pairs or Groups of 3",
+          noteLine,
+          "### 1. Think (3 Minutes — Individual)",
+          "Review the core goal of **" + node.label + "**: *" + node.description + "*",
+          "Write down one example where **" + node.label + "** works cleanly, and one edge case where you must rely on *" + prereqNames + "* first.",
+          "",
+          "### 2. Pair (7 Minutes — Collaborative Whiteboard / Worksheet)",
+          "- **Partner A** solves the forward problem using **" + node.label + "**.",
+          "- **Partner B** acts as the *Prerequisite Auditor*, verifying every assumption back to *" + prereqNames + "* and checking units/edge cases.",
+          "- Together, prepare a 30-second explanation of the trickiest step.",
+          "",
+          "### 3. Share (5 Minutes — Whole-Class Debrief)",
+          "Instructor calls on 2–3 pairs to compare approaches and highlight how **" + node.label + "** unlocks later course modules."
+        ].join("\n");
+      }
+
+      return [
+        "# Canvas / LMS Quiz Bank (Ready to Import): " + node.label,
+        "Course: " + meta.code + " — " + meta.title + " | Bloom: " + node.bloom,
+        noteLine,
+        "1. Which prerequisite concept must be verified before applying " + node.label + "?",
+        "*a) " + prereqNames + " [Correct — direct prerequisite in IAI graph]",
+        "b) Unrelated downstream capstone procedures",
+        "c) Skipping domain and boundary verification",
+        "d) Memorizing final numeric outputs without justification",
+        "",
+        "2. A student attempts a problem on " + node.label + " and arrives at an invalid result. Based on the course dependency graph, what should they check first?",
+        "*a) Whether the foundational assumptions of " + prereqNames + " are satisfied [Correct]",
+        "b) Whether the font size of the prompt affected the calculation",
+        "c) Only the final arithmetic rounding step",
+        "",
+        "3. Short-Answer Prompt (Manual Grading — 4 pts):",
+        "Explain in your own words how " + node.label + " accomplishes the following outcome: \"" + node.description + "\""
       ].join("\n");
     }
 
@@ -710,9 +939,17 @@
       const [showAddNodeModal, setShowAddNodeModal] = useState(false);
       const [newNodeForm, setNewNodeForm] = useState({ label: "", module: "Foundations", bloom: "Apply", description: "", prereqId: "" });
 
+      // Right Inspector & OER Classroom Studio state
       const [inspectorSubTab, setInspectorSubTab] = useState("details");
       const [simHtml, setSimHtml] = useState("");
       const [isGeneratingSim, setIsGeneratingSim] = useState(false);
+      const [copiedEmbed, setCopiedEmbed] = useState(false);
+
+      const [oerActivityType, setOerActivityType] = useState("exit_ticket");
+      const [oerCustomNotes, setOerCustomNotes] = useState("");
+      const [oerClassroomOutput, setOerClassroomOutput] = useState("");
+      const [isGeneratingOerActivity, setIsGeneratingOerActivity] = useState(false);
+      const [copiedOerActivity, setCopiedOerActivity] = useState(false);
 
       const [syllabusText, setSyllabusText] = useState(
         "Week 1: Limits & Continuity\nWeek 2: Definition of Derivative\nWeek 3: Derivative Applications and Optimization\nWeek 4: Polynomial & Rational Rules\nWeek 5: The Chain Rule\nWeek 6: Implicit & Higher-Order\nWeek 7: Antiderivatives & Definite Integral\nWeek 8: Fundamental Theorem of Calculus"
@@ -797,10 +1034,21 @@
         [graph.nodes, selectedNodeId]
       );
 
+      const selectedNodePrereqs = useMemo(() => {
+        if (!selectedNode) return [];
+        return graph.edges
+          .filter((e) => e.target === selectedNode.id)
+          .map((e) => graph.nodes.find((n) => n.id === e.source))
+          .filter(Boolean);
+      }, [selectedNode, graph]);
+
       useEffect(() => {
         if (selectedNode) {
-          setSimHtml(buildStandaloneSimHtml(selectedNode, { code: courseCode, title: courseTitle }));
+          setSimHtml(buildConceptSpecificSimHtml(selectedNode, { code: courseCode, title: courseTitle }, selectedNodePrereqs));
+          setOerClassroomOutput(buildLocalClassroomResource(oerActivityType, selectedNode, { code: courseCode, title: courseTitle }, selectedNodePrereqs, oerCustomNotes));
           setAssessTargetId(selectedNode.id);
+          setCopiedEmbed(false);
+          setCopiedOerActivity(false);
         }
       }, [selectedNodeId]);
 
@@ -1084,9 +1332,9 @@
         try {
           if (apiKey) {
             const prompt =
-              'Create a standalone, self-contained HTML5 micro-simulation (with inline CSS and vanilla JS, no external libraries) for college students learning "' +
+              'Create a compact, standalone HTML5 interactive micro-simulation (inline CSS + vanilla JS, no external libraries) for college students learning "' +
               selectedNode.label + '" in ' + courseCode + " (" + courseTitle + "). Concept description: " + selectedNode.description +
-              ". Suggested activity: " + selectedNode.oerIdea + '. Include interactive sliders/controls, live visual feedback, and a quick self-check question. Return JSON: { "html": "<!DOCTYPE html>..." }';
+              ". Suggested activity: " + selectedNode.oerIdea + '. Build a domain-specific visual canvas or interactive model (NOT a generic percentage slider) where students manipulate real parameters and see immediate mathematical/scientific/code feedback. Return JSON: { "html": "<!DOCTYPE html>..." }';
             const res = await callGeminiJson(prompt);
             if (res?.data?.html) {
               setSimHtml(res.data.html);
@@ -1094,11 +1342,55 @@
               return;
             }
           }
-          setSimHtml(buildStandaloneSimHtml(selectedNode, { code: courseCode, title: courseTitle }));
+          setSimHtml(buildConceptSpecificSimHtml(selectedNode, { code: courseCode, title: courseTitle }, selectedNodePrereqs));
         } catch (e) {
-          setSimHtml(buildStandaloneSimHtml(selectedNode, { code: courseCode, title: courseTitle }));
+          setSimHtml(buildConceptSpecificSimHtml(selectedNode, { code: courseCode, title: courseTitle }, selectedNodePrereqs));
         } finally {
           setIsGeneratingSim(false);
+        }
+      };
+
+      const handleGenerateOerClassroomMaterial = async (overrideType) => {
+        if (!selectedNode) return;
+        const chosenType = overrideType || oerActivityType;
+        setIsGeneratingOerActivity(true);
+        setCopiedOerActivity(false);
+        try {
+          if (apiKey) {
+            const prereqStr = selectedNodePrereqs.map((p) => p.label).join(", ") || "None (Entry Concept)";
+            const typeLabel =
+              chosenType === "exit_ticket"
+                ? "3-Minute Formative Exit Ticket with Instructor Triage Key"
+                : chosenType === "worked_problems"
+                ? "Scaffolded Classroom Problem Set with Step-by-Step Solutions & Rubric"
+                : chosenType === "group_activity"
+                ? "15-Minute Think-Pair-Share Active Learning Worksheet"
+                : "Canvas / LMS Ready-to-Import Quiz Questions with Distractor Rationales";
+            const prompt =
+              "You are a college instructional designer creating ready-to-use classroom materials for faculty teaching " +
+              courseCode + " (" + courseTitle + ").\n" +
+              "Concept: " + selectedNode.label + " (Bloom level: " + selectedNode.bloom + ")\n" +
+              "Outcome: " + selectedNode.description + "\n" +
+              "Prerequisites students must already know: " + prereqStr + "\n" +
+              "Material Type: " + typeLabel + "\n" +
+              (oerCustomNotes.trim() ? "Instructor Custom Instructions: " + oerCustomNotes.trim() + "\n" : "") +
+              'Return JSON: { "markdown": "..." } containing concrete, realistic discipline-specific problems/questions (never generic placeholders) and an instructor answer key.';
+            const res = await callGeminiJson(prompt);
+            if (res?.data?.markdown) {
+              setOerClassroomOutput(res.data.markdown);
+              setIsGeneratingOerActivity(false);
+              return;
+            }
+          }
+          setOerClassroomOutput(
+            buildLocalClassroomResource(chosenType, selectedNode, { code: courseCode, title: courseTitle }, selectedNodePrereqs, oerCustomNotes)
+          );
+        } catch (e) {
+          setOerClassroomOutput(
+            buildLocalClassroomResource(chosenType, selectedNode, { code: courseCode, title: courseTitle }, selectedNodePrereqs, oerCustomNotes)
+          );
+        } finally {
+          setIsGeneratingOerActivity(false);
         }
       };
 
@@ -1602,34 +1894,6 @@
                         </marker>
                       </defs>
 
-                      {(graph.rowGuides || []).map((rg) => (
-                        <g key={rg.bandIdx}>
-                          <rect
-                            x={20}
-                            y={rg.top - 22}
-                            width={svgDimensions.width - 40}
-                            height={rg.height + 34}
-                            rx="14"
-                            fill="#ffffff"
-                            fillOpacity="0.45"
-                            stroke="#e2e8f0"
-                            strokeWidth="1"
-                          />
-                          <text
-                            x={34}
-                            y={rg.top - 7}
-                            fill="#64748b"
-                            fontSize="10"
-                            fontWeight="700"
-                            letterSpacing="0.04em"
-                          >
-                            {rg.isReversed
-                              ? "ROW " + (rg.bandIdx + 1) + " • SERPENTINE FLOW (RIGHT → LEFT)"
-                              : "ROW " + (rg.bandIdx + 1) + " • PROGRESSION FLOW (LEFT → RIGHT)"}
-                          </text>
-                        </g>
-                      ))}
-
                       {graph.edges.map((e, i) => {
                         const src = graph.nodes.find((n) => n.id === e.source);
                         const tgt = graph.nodes.find((n) => n.id === e.target);
@@ -1643,7 +1907,6 @@
 
                         if (sameBand) {
                           if (!src.isReversedRow) {
-                            // Left-to-Right row: exit right edge -> enter left edge
                             const x1 = src.x + NODE_WIDTH;
                             const y1 = src.y + srcH / 2;
                             const x2 = tgt.x;
@@ -1651,7 +1914,6 @@
                             const cx = (x1 + x2) / 2;
                             pathD = "M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2;
                           } else {
-                            // Right-to-Left serpentine row: exit left edge -> enter right edge
                             const x1 = src.x;
                             const y1 = src.y + srcH / 2;
                             const x2 = tgt.x + NODE_WIDTH;
@@ -1660,7 +1922,6 @@
                             pathD = "M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2;
                           }
                         } else {
-                          // Vertical serpentine turn between rows: exit bottom center of source -> enter top center of target
                           const x1 = src.x + NODE_WIDTH / 2;
                           const y1 = src.y + srcH;
                           const x2 = tgt.x + NODE_WIDTH / 2;
@@ -2096,7 +2357,7 @@
                         : "border-transparent text-slate-500 hover:text-slate-800")
                     }
                   >
-                    OER & Micro-Sim Studio
+                    OER & Classroom Studio
                   </button>
                 </div>
 
@@ -2273,72 +2534,161 @@
                     )}
                   </div>
                 ) : (
-                  <div className="p-4 overflow-y-auto space-y-3 flex-1">
-                    <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3">
-                      <div className="text-[11px] font-bold uppercase text-indigo-700">Suggested OER Activity</div>
-                      <p className="text-xs text-indigo-950 mt-1">{selectedNode.oerIdea}</p>
+                  <div className="p-4 overflow-y-auto space-y-4 flex-1">
+                    {/* SECTION 1: Ready-to-Use Classroom Activity & Assessment Builder */}
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                          1. Classroom Activity & Assessment Builder
+                        </span>
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
+                          Bloom: {selectedNode.bloom}
+                        </span>
+                      </div>
+
+                      <p className="text-[11px] text-slate-600 leading-relaxed">
+                        Generate ready-to-deploy classroom activities or quiz banks aligned to <strong>{selectedNode.label}</strong> and its prerequisites.
+                      </p>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          { id: "exit_ticket", label: "3-Min Exit Ticket" },
+                          { id: "worked_problems", label: "Problem Set + Key" },
+                          { id: "group_activity", label: "Think-Pair-Share Lab" },
+                          { id: "lms_quiz", label: "Canvas Quiz Bank" }
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            onClick={() => {
+                              setOerActivityType(opt.id);
+                              handleGenerateOerClassroomMaterial(opt.id);
+                            }}
+                            className={
+                              "px-2 py-1.5 rounded-md text-[11px] font-semibold border text-left transition " +
+                              (oerActivityType === opt.id
+                                ? "bg-indigo-600 text-white border-indigo-600"
+                                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100")
+                            }
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div>
+                        <input
+                          type="text"
+                          value={oerCustomNotes}
+                          onChange={(e) => setOerCustomNotes(e.target.value)}
+                          placeholder="Optional context (e.g. 'use engineering examples' or 'no calculators')..."
+                          className="w-full px-2.5 py-1.5 text-[11px] border border-slate-300 rounded-md bg-white focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+
+                      <div className="flex gap-1.5">
+                        <button
+                          onClick={() => handleGenerateOerClassroomMaterial()}
+                          disabled={isGeneratingOerActivity}
+                          className="flex-1 py-1.5 px-2.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
+                        >
+                          {isGeneratingOerActivity ? "Drafting Activity..." : apiKey ? "Generate with Gemini AI" : "Refresh Template"}
+                        </button>
+                        <button
+                          onClick={() => {
+                            navigator.clipboard.writeText(oerClassroomOutput);
+                            setCopiedOerActivity(true);
+                          }}
+                          className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold"
+                        >
+                          {copiedOerActivity ? "Copied!" : "Copy"}
+                        </button>
+                      </div>
+
+                      <textarea
+                        rows={8}
+                        value={oerClassroomOutput}
+                        onChange={(e) => setOerClassroomOutput(e.target.value)}
+                        className="w-full p-2.5 text-[11px] font-mono bg-white border border-slate-300 rounded-lg leading-relaxed focus:outline-none focus:border-indigo-500"
+                      />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] font-bold uppercase text-slate-500">Search Open Repositories</div>
-                      <div className="grid grid-cols-3 gap-1.5">
-                        <a
-                          href={HTTPS + "libretexts.org/search?q=" + encodeURIComponent(selectedNode.label)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                    {/* SECTION 2: Concept-Specific Interactive Sandbox & Open Textbooks */}
+                    <div className="border-t border-slate-200 pt-3 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                          2. Interactive Concept Sandbox
+                        </span>
+                        <button
+                          onClick={handleGenerateCustomSim}
+                          disabled={isGeneratingSim}
+                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-semibold"
                         >
-                          LibreTexts ↗
-                        </a>
-                        <a
-                          href={HTTPS + "openstax.org/subjects"}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                          {isGeneratingSim ? "Building..." : apiKey ? "AI Custom Sim" : "Reset Sandbox"}
+                        </button>
+                      </div>
+
+                      <iframe
+                        title="OER Concept Sandbox"
+                        sandbox="allow-scripts"
+                        srcDoc={simHtml}
+                        className="w-full h-72 border border-slate-300 rounded-lg bg-white"
+                      />
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          onClick={() => {
+                            const blob = new Blob([simHtml], { type: "text/html" });
+                            const a = document.createElement("a");
+                            a.href = URL.createObjectURL(blob);
+                            a.download = selectedNode.id + "-sandbox.html";
+                            a.click();
+                          }}
+                          className="py-1.5 px-2 rounded-md bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-semibold"
                         >
-                          OpenStax ↗
-                        </a>
-                        <a
-                          href={HTTPS + "phet.colorado.edu/en/simulations/filter?type=html"}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-center py-1.5 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                          Download HTML File
+                        </button>
+                        <button
+                          onClick={() => {
+                            const iframeCode = '<iframe srcdoc="' + simHtml.replace(/"/g, "&quot;") + '" width="100%" height="360" style="border:1px solid #cbd5e1;border-radius:8px;"></iframe>';
+                            navigator.clipboard.writeText(iframeCode);
+                            setCopiedEmbed(true);
+                          }}
+                          className="py-1.5 px-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-semibold"
                         >
-                          PhET Sims ↗
-                        </a>
+                          {copiedEmbed ? "Embed Copied!" : "Copy LMS Embed"}
+                        </button>
+                      </div>
+
+                      <div className="pt-1">
+                        <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">Open Textbook & Sim Repositories</div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <a
+                            href={HTTPS + "libretexts.org/search?q=" + encodeURIComponent(selectedNode.label)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-center py-1 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                          >
+                            LibreTexts ↗
+                          </a>
+                          <a
+                            href={HTTPS + "openstax.org/subjects"}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-center py-1 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                          >
+                            OpenStax ↗
+                          </a>
+                          <a
+                            href={HTTPS + "phet.colorado.edu/en/simulations/filter?type=html"}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-center py-1 px-2 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-700"
+                          >
+                            PhET Sims ↗
+                          </a>
+                        </div>
                       </div>
                     </div>
-
-                    <div className="flex items-center justify-between pt-2">
-                      <span className="text-xs font-bold text-slate-800">Standalone HTML Micro-Sim</span>
-                      <button
-                        onClick={handleGenerateCustomSim}
-                        disabled={isGeneratingSim}
-                        className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold"
-                      >
-                        {isGeneratingSim ? "Building..." : "Regenerate Sim"}
-                      </button>
-                    </div>
-
-                    <iframe
-                      title="OER Micro Simulation"
-                      sandbox="allow-scripts"
-                      srcDoc={simHtml}
-                      className="w-full h-72 border border-slate-300 rounded-lg bg-white"
-                    />
-
-                    <button
-                      onClick={() => {
-                        const blob = new Blob([simHtml], { type: "text/html" });
-                        const a = document.createElement("a");
-                        a.href = URL.createObjectURL(blob);
-                        a.download = selectedNode.id + "-micro-sim.html";
-                        a.click();
-                      }}
-                      className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold"
-                    >
-                      Download Standalone HTML for Canvas / Google Sites
-                    </button>
                   </div>
                 )}
               </aside>
