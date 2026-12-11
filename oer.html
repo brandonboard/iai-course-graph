@@ -19,6 +19,7 @@
   <script type="text/babel">
     const { useState, useMemo, useRef } = React;
     const E = window.IAIEngine || {};
+    const WORKSPACE_STORAGE_KEY = E.STORAGE_KEY || "iai_oer_studio_workspace_v8";
 
     const DEFAULT_OER_CATALOG = {
       "M1 900-1": [
@@ -229,6 +230,19 @@
       return map;
     }
 
+    // Flush oerSources and aiAuditMap synchronously to localStorage WITHOUT touching generatedModulePlan
+    function persistOerOnlyToStorage(nextSources, nextAuditMap) {
+      try {
+        const raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        parsed.oerSources = nextSources;
+        parsed.aiAuditMap = nextAuditMap;
+        localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(parsed));
+      } catch (err) {
+        console.warn("Could not flush OER state to localStorage:", err);
+      }
+    }
+
     function AlignOerPage() {
       const studio = window.useStudioWorkspace(820);
       const oerFileInputRef = useRef(null);
@@ -239,47 +253,10 @@
       const [oerNotesInput, setOerNotesInput] = useState("");
       const [isAuditingOer, setIsAuditingOer] = useState(false);
 
-      // Preserve existing Course Plan edits (MLOs, Active Learning, Formative Checks) when updating OER
-      const preservePlanWithNewOer = (sourcesToAudit, auditMap) => {
-        const currentPlan = studio.generatedModulePlan;
-        const freshDefaultPlan = E.buildLocalModulePlan
-          ? E.buildLocalModulePlan(
-              studio.courseCode,
-              studio.courseTitle,
-              studio.graph,
-              sourcesToAudit,
-              studio.desiredModuleCount,
-              studio.courseModality,
-              auditMap
-            )
-          : null;
-
-        if (!currentPlan || !Array.isArray(currentPlan.modules) || !currentPlan.modules.length) {
-          return freshDefaultPlan;
-        }
-
-        const mergedModules = currentPlan.modules.map((existingMod, idx) => {
-          const fallbackMod = freshDefaultPlan?.modules?.[idx] || {};
-          return {
-            ...fallbackMod,
-            ...existingMod,
-            title: existingMod.title || fallbackMod.title,
-            pacing: existingMod.pacing || fallbackMod.pacing,
-            learningOutcomes: existingMod.learningOutcomes?.length ? existingMod.learningOutcomes : fallbackMod.learningOutcomes,
-            activeLearning: existingMod.activeLearning?.trim() ? existingMod.activeLearning : (fallbackMod.activeLearning || ""),
-            formativeCheck: existingMod.formativeCheck?.trim() ? existingMod.formativeCheck : (fallbackMod.formativeCheck || ""),
-            oerReadings: fallbackMod.oerReadings?.length ? fallbackMod.oerReadings : existingMod.oerReadings
-          };
-        });
-
-        return { ...currentPlan, modules: mergedModules };
-      };
-
       const handleAuditOerCoverage = async (sourcesToAudit = studio.oerSources) => {
         if (!sourcesToAudit.length) {
           studio.setAiAuditMap({});
-          const preservedPlan = preservePlanWithNewOer([], {});
-          studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, [], preservedPlan, studio.desiredModuleCount, studio.courseModality, {});
+          persistOerOnlyToStorage([], {});
           return;
         }
         setIsAuditingOer(true);
@@ -304,20 +281,16 @@
                 };
               });
               studio.setAiAuditMap(map);
-              const preservedPlan = preservePlanWithNewOer(sourcesToAudit, map);
-              if (preservedPlan) studio.setGeneratedModulePlan(preservedPlan);
-              studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, sourcesToAudit, preservedPlan, studio.desiredModuleCount, studio.courseModality, map);
-              studio.setStatusBanner("Completed AI OER coverage audit (preserved your Course Plan edits).");
+              persistOerOnlyToStorage(sourcesToAudit, map);
+              studio.setStatusBanner("Completed AI OER coverage audit. Course Plan activities & edits preserved.");
               setIsAuditingOer(false);
               return;
             }
           }
           const localMap = runDeterministicChapterAudit(studio.graph.nodes, sourcesToAudit);
           studio.setAiAuditMap(localMap);
-          const preservedPlan = preservePlanWithNewOer(sourcesToAudit, localMap);
-          if (preservedPlan) studio.setGeneratedModulePlan(preservedPlan);
-          studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, sourcesToAudit, preservedPlan, studio.desiredModuleCount, studio.courseModality, localMap);
-          studio.setStatusBanner("Audited chapter-level OER coverage (preserved your Course Plan edits).");
+          persistOerOnlyToStorage(sourcesToAudit, localMap);
+          studio.setStatusBanner("Audited chapter-level OER coverage. Course Plan activities & edits preserved.");
         } finally {
           setIsAuditingOer(false);
         }
@@ -326,6 +299,7 @@
       const addOerSource = (sourceObj) => {
         const nextSources = [sourceObj, ...studio.oerSources];
         studio.setOerSources(nextSources);
+        persistOerOnlyToStorage(nextSources, studio.aiAuditMap || {});
         handleAuditOerCoverage(nextSources);
       };
 
@@ -387,6 +361,7 @@
       const handleRemoveOerSource = (id) => {
         const next = studio.oerSources.filter((s) => s.id !== id);
         studio.setOerSources(next);
+        persistOerOnlyToStorage(next, studio.aiAuditMap || {});
         handleAuditOerCoverage(next);
       };
 
@@ -404,7 +379,7 @@
                   <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Stage 3 • Open Educational Resources Alignment</div>
                   <h2 className="text-lg font-bold text-slate-900 mt-0.5">OER Library & Outcome Coverage Matrix</h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Attach OpenStax, LibreTexts, or upload a <strong>Pressbooks WXR XML</strong> export. Your custom edits in <a href="plan.html" className="text-indigo-600 font-semibold hover:underline">2. Course Plan</a> are automatically preserved.
+                    Attach OpenStax, LibreTexts, or upload a <strong>Pressbooks WXR XML</strong> export. All edits and activities in <a href="plan.html" className="text-indigo-600 font-semibold hover:underline">2. Course Plan</a> remain untouched and update automatically.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
