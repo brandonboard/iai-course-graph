@@ -25,7 +25,9 @@
     const HTTPS = "https:" + "//";
     const GEMINI_BASE_URL = HTTPS + "generativelanguage.googleapis.com/v1beta/models";
     const AI_STUDIO_KEY_URL = HTTPS + "aistudio.google.com/apikey";
-    const STORAGE_KEY = "iai_oer_studio_workspace_v3";
+    const JINA_READER_PREFIX = HTTPS + "r.jina.ai/";
+    const ALLORIGINS_PROXY = HTTPS + "api.allorigins.win/raw?url=";
+    const STORAGE_KEY = "iai_oer_studio_workspace_v4";
 
     const NODE_WIDTH = 208;
 
@@ -388,6 +390,152 @@
       return { nodes: Array.from(nodeMap.values()), edges: validEdges };
     }
 
+    function stripHtmlToPlainText(htmlStr) {
+      if (!htmlStr) return "";
+      try {
+        const doc = new DOMParser().parseFromString(htmlStr, "text/html");
+        doc.querySelectorAll("script, style").forEach((el) => el.remove());
+        return (doc.body?.textContent || "")
+          .replace(/\r\n/g, "\n")
+          .replace(/\n{3,}/g, "\n\n")
+          .replace(/[ \t]{2,}/g, " ")
+          .trim();
+      } catch (e) {
+        return htmlStr.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      }
+    }
+
+    function parsePressbooksXmlToSources(xmlText, fallbackBookTitle = "Pressbooks OER Export") {
+      const parser = new DOMParser();
+      const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+      if (xmlDoc.querySelector("parsererror")) {
+        throw new Error("Invalid XML structure. Please ensure you exported a standard Pressbooks XML (WXR) file.");
+      }
+
+      const getTagText = (parent, tagName) => {
+        if (!parent) return "";
+        const direct = parent.getElementsByTagName(tagName)[0];
+        if (direct && direct.textContent) return direct.textContent.trim();
+        const local = tagName.includes(":") ? tagName.split(":")[1] : tagName;
+        const byLocal = parent.getElementsByTagNameNS("*", local)[0];
+        return byLocal?.textContent?.trim() || "";
+      };
+
+      const channel = xmlDoc.getElementsByTagName("channel")[0];
+      const bookTitle = getTagText(channel, "title") || fallbackBookTitle;
+      const bookUrl = getTagText(channel, "link") || "";
+      const bookAuthor =
+        getTagText(channel, "dc:creator") ||
+        getTagText(channel, "wp:author_display_name") ||
+        "Pressbooks OER Author";
+
+      // Extract book-level license if present in postmeta
+      let detectedLicense = "CC BY 4.0";
+      const allMetas = Array.from(xmlDoc.getElementsByTagNameNS("*", "postmeta"));
+      for (const pm of allMetas) {
+        const k = getTagText(pm, "wp:meta_key");
+        const v = getTagText(pm, "wp:meta_value");
+        if (k === "pb_book_license" && v) {
+          const map = {
+            "cc-by": "CC BY 4.0",
+            "cc-by-sa": "CC BY-SA 4.0",
+            "cc-by-nc": "CC BY-NC 4.0",
+            "cc-by-nc-sa": "CC BY-NC-SA 4.0",
+            "cc-by-nd": "CC BY-ND 4.0",
+            "cc-by-nc-nd": "CC BY-NC-ND 4.0",
+            "public-domain": "CC0 1.0 Public Domain"
+          };
+          detectedLicense = map[v.toLowerCase()] || v.toUpperCase();
+          break;
+        }
+      }
+
+      const items = Array.from(xmlDoc.getElementsByTagName("item"));
+      const extracted = [];
+
+      items.forEach((item, idx) => {
+        const postType = getTagText(item, "wp:post_type");
+        const status = getTagText(item, "wp:status");
+        if (!["chapter", "front-matter", "back-matter"].includes(postType)) return;
+        if (status && status !== "publish" && status !== "web-only") return;
+
+        const chTitle = getTagText(item, "title") || "Chapter " + (idx + 1);
+        const rawEncoded = getTagText(item, "content:encoded");
+        const plainBody = stripHtmlToPlainText(rawEncoded);
+        if (plainBody.length < 40) return;
+
+        const chAuthor = getTagText(item, "dc:creator") || bookAuthor;
+        const chUrl = getTagText(item, "link") || bookUrl;
+
+        extracted.push({
+          id: "pb_" + Date.now().toString(36) + "_" + idx,
+          title: bookTitle + " — " + chTitle,
+          author: chAuthor,
+          license: detectedLicense,
+          url: chUrl,
+          content: plainBody.slice(0, 18000)
+        });
+      });
+
+      if (!extracted.length) {
+        throw new Error("No published chapters found inside this Pressbooks XML file.");
+      }
+
+      return { bookTitle, sources: extracted };
+    }
+
+    function parseIaiPageLocally(rawText, sourceUrl) {
+      const cleaned = rawText
+        .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/\r\n/g, "\n");
+
+      const codeMatch = cleaned.match(/\b(?:IAI\s+)?([A-Z]{1,4}\s*\d{3,4}(?:-[A-Z0-9]+)?)\b/);
+      const code = codeMatch ? (codeMatch[0].startsWith("IAI") ? codeMatch[0].trim() : "IAI " + codeMatch[1].trim()) : "IAI CUSTOM";
+
+      const lines = cleaned
+        .split("\n")
+        .map((l) => l.replace(/^#+\s*/, "").trim())
+        .filter((l) => l.length > 3 && !/^(http|skip to|menu|home|search|copyright|illinois articulation)/i.test(l));
+
+      let title = "";
+      for (let i = 0; i < Math.min(lines.length, 25); i++) {
+        const ln = lines[i];
+        if (codeMatch && ln.includes(codeMatch[1]) && ln.length < 95) {
+          const stripped = ln.replace(codeMatch[0], "").replace(/^[:\-–—|\s]+/, "").trim();
+          if (stripped.length > 3) {
+            title = stripped;
+            break;
+          }
+        }
+      }
+      if (!title) {
+        const headingCandidate = lines.find((l) => l.length >= 6 && l.length <= 72 && !/topics include/i.test(l));
+        title = headingCandidate || "Imported IAI Course";
+      }
+
+      const descIdx = lines.findIndex((l) =>
+        /(topics include|course description|prerequisite|covers:|introduces|survey of|principles of)/i.test(l)
+      );
+      let description = "";
+      if (descIdx !== -1) {
+        description = lines.slice(descIdx, descIdx + 6).join(" ");
+      } else {
+        const bodyParas = lines.filter((l) => l.length > 75);
+        description = bodyParas.slice(0, 4).join(" ");
+      }
+
+      if (!description || description.length < 30) {
+        description = "Course topics imported from " + sourceUrl + ": " + lines.slice(0, 8).join("; ");
+      }
+
+      return {
+        code,
+        title: title.slice(0, 80),
+        description: description.slice(0, 2600)
+      };
+    }
+
     function buildSyllabusFromGraph(laidOutGraph, oerSources = []) {
       const ordered = [...laidOutGraph.nodes].sort((a, b) => (a.rank || 0) - (b.rank || 0));
       if (!ordered.length) return "Week 1: Course Orientation";
@@ -459,7 +607,6 @@
         const modNum = Math.floor(idx / Math.max(1, Math.ceil(parts.length / 3))) + 1;
         const iaiId = "iai_" + (idx + 1);
 
-        // Add supporting subconcept for key middle/early nodes so hierarchy is visible immediately
         if (idx === 0 || idx === 2) {
           const subId = "sub_" + (idx + 1);
           nodes.push({
@@ -1244,9 +1391,11 @@
         return computeAcyclicLayout(initialPreset.graph.nodes, initialPreset.graph.edges, defaultViewport.width);
       }, []);
 
-      // Stage 1 is now Course Map by default!
       const [activeTab, setActiveTab] = useState(saved?.activeTab || "graph");
       const [selectedPresetKey, setSelectedPresetKey] = useState(saved?.selectedPresetKey || "M1 900-1");
+      const [iaiUrlInput, setIaiUrlInput] = useState("");
+      const [isFetchingUrl, setIsFetchingUrl] = useState(false);
+
       const [courseCode, setCourseCode] = useState(saved?.courseCode || initialPreset.code);
       const [courseTitle, setCourseTitle] = useState(saved?.courseTitle || initialPreset.title);
       const [courseDescription, setCourseDescription] = useState(saved?.courseDescription || initialPreset.description);
@@ -1260,6 +1409,7 @@
         content: ""
       });
       const oerFileInputRef = useRef(null);
+      const pressbooksInputRef = useRef(null);
       const projectFileInputRef = useRef(null);
 
       const canvasContainerRef = useRef(null);
@@ -1268,7 +1418,7 @@
       const [graph, setGraph] = useState(initialGraph);
       const [selectedNodeId, setSelectedNodeId] = useState(saved?.selectedNodeId || initialGraph.nodes[0]?.id || "c1");
       const [colorMode, setColorMode] = useState("module");
-      const [originFilter, setOriginFilter] = useState("all"); // "all" | "iai" | "subconcept"
+      const [originFilter, setOriginFilter] = useState("all");
       const [searchTerm, setSearchTerm] = useState("");
       const [zoom, setZoom] = useState(0.95);
       const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -1316,7 +1466,7 @@
       const [isGeneratingOerActivity, setIsGeneratingOerActivity] = useState(false);
       const [copiedOerActivity, setCopiedOerActivity] = useState(false);
 
-      // Stage 3: Plan & Audit (initialized dynamically from active graph!)
+      // Stage 3: Plan & Audit
       const [syllabusText, setSyllabusText] = useState(() =>
         saved?.syllabusText || buildSyllabusFromGraph(initialGraph, saved?.oerSources || SAMPLE_OER_SOURCES["M1 900-1"])
       );
@@ -1328,7 +1478,7 @@
       );
       const [isAuditing, setIsAuditing] = useState(false);
 
-      // Stage 5: Articulation (initialized dynamically from active course!)
+      // Stage 5: Articulation
       const [targetCourseCode, setTargetCourseCode] = useState(saved?.targetCourseCode || initialPreset.nextCourse.code);
       const [targetCourseTitle, setTargetCourseTitle] = useState(saved?.targetCourseTitle || initialPreset.nextCourse.title);
       const [targetCourseDesc, setTargetCourseDesc] = useState(saved?.targetCourseDesc || initialPreset.nextCourse.description);
@@ -1344,7 +1494,7 @@
       );
       const [isMappingArticulation, setIsMappingArticulation] = useState(false);
 
-      // Stage 4: Design Assessments (initialized dynamically from active graph!)
+      // Stage 4: Design Assessments
       const [assessMode, setAssessMode] = useState("diagnostic");
       const [assessTargetId, setAssessTargetId] = useState(saved?.selectedNodeId || initialGraph.nodes[0]?.id || "c1");
       const [generatedAssessment, setGeneratedAssessment] = useState(() => {
@@ -1361,7 +1511,6 @@
       const [exportTab, setExportTab] = useState("oer_bundle");
       const [copiedExport, setCopiedExport] = useState(false);
 
-      // Synchronize Stages 3, 4, and 5 whenever the course graph or OER sources change!
       function syncDownstreamStages(nextCode, nextTitle, nextGraph, nextOerSources, explicitNextCourse = null) {
         const freshSyllabus = buildSyllabusFromGraph(nextGraph, nextOerSources);
         setSyllabusText(freshSyllabus);
@@ -1387,11 +1536,10 @@
         );
       }
 
-      // Continuous auto-save to localStorage
       useEffect(() => {
         try {
           const payload = {
-            version: 3,
+            version: 4,
             savedAt: Date.now(),
             activeTab,
             selectedPresetKey,
@@ -1671,7 +1819,7 @@
         setShowApiModal(false);
         setShowWelcomeModal(false);
         if (trimmed) {
-          setStatusBanner("Gemini API key saved! Paste any course description or OER textbook and generate.");
+          setStatusBanner("Gemini API key saved! Paste any IAI URL, course description, or Pressbooks XML.");
         }
       };
 
@@ -1761,6 +1909,75 @@
         setStatusBanner("Loaded " + p.code + " (" + p.title + ") and synced all 5 studio stages.");
       };
 
+      // Fetch IAI / Course Descriptor from pasted URL via CORS reader proxy
+      const handleFetchFromIaiUrl = async () => {
+        const rawUrl = iaiUrlInput.trim();
+        if (!rawUrl) return;
+        const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : HTTPS + rawUrl;
+        setIsFetchingUrl(true);
+        setStatusBanner("Fetching course descriptor from URL...");
+
+        try {
+          let rawPageText = "";
+
+          // Attempt 1: Jina Reader (renders clean markdown text from URLs with CORS enabled)
+          try {
+            const jinaRes = await fetch(JINA_READER_PREFIX + normalizedUrl);
+            if (jinaRes.ok) {
+              rawPageText = await jinaRes.text();
+            }
+          } catch (e) {}
+
+          // Attempt 2: AllOrigins CORS proxy fallback + HTML text extraction
+          if (!rawPageText || rawPageText.length < 80) {
+            const aoRes = await fetch(ALLORIGINS_PROXY + encodeURIComponent(normalizedUrl));
+            if (aoRes.ok) {
+              const html = await aoRes.text();
+              rawPageText = stripHtmlToPlainText(html);
+            }
+          }
+
+          if (!rawPageText || rawPageText.length < 60) {
+            throw new Error(
+              "Could not retrieve readable text from that URL (iTransfer session pages sometimes require copying the descriptor text directly)."
+            );
+          }
+
+          let extracted = null;
+          if (apiKey) {
+            const prompt =
+              "Extract the Illinois Articulation Initiative (IAI) or college course details from this scraped webpage text.\n" +
+              "URL: " + normalizedUrl + "\n" +
+              "Webpage Content:\n" + rawPageText.slice(0, 12000) + "\n" +
+              'Return JSON: { "code": "e.g. IAI BIO 910", "title": "Course Title", "description": "Full official course outcomes and topics description" }';
+            const res = await callGeminiJson(prompt);
+            if (res?.data?.description) {
+              extracted = res.data;
+            }
+          }
+
+          if (!extracted) {
+            extracted = parseIaiPageLocally(rawPageText, normalizedUrl);
+          }
+
+          setCourseCode(extracted.code || "IAI COURSE");
+          setCourseTitle(extracted.title || "Imported Course");
+          setCourseDescription(extracted.description);
+          setStatusBanner("Imported " + (extracted.code || "course") + " from URL. Generating Course Map...");
+          setIsFetchingUrl(false);
+
+          // Automatically trigger graph generation using the freshly fetched descriptor!
+          await runGraphGenerationWithInputs(
+            extracted.code || "IAI COURSE",
+            extracted.title || "Imported Course",
+            extracted.description
+          );
+        } catch (err) {
+          setIsFetchingUrl(false);
+          setStatusBanner("URL Import note: " + err.message);
+        }
+      };
+
       const handleAddOerSource = () => {
         if (!newOerForm.title.trim() || !newOerForm.content.trim()) return;
         const added = {
@@ -1785,14 +2002,33 @@
       const handleUploadOerFile = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
+        const isXml = /\.xml$/i.test(file.name);
         const reader = new FileReader();
         reader.onload = (ev) => {
           const text = String(ev.target?.result || "");
-          setNewOerForm((prev) => ({
-            ...prev,
-            title: prev.title || file.name.replace(/\.[^.]+$/, ""),
-            content: text.slice(0, 24000)
-          }));
+          if (isXml) {
+            try {
+              const { bookTitle, sources } = parsePressbooksXmlToSources(text, file.name.replace(/\.xml$/i, ""));
+              const updatedSources = [...sources, ...oerSources];
+              setOerSources(updatedSources);
+              syncDownstreamStages(courseCode, courseTitle, graph, updatedSources, {
+                code: targetCourseCode,
+                title: targetCourseTitle,
+                description: targetCourseDesc
+              });
+              setStatusBanner(
+                "Imported " + sources.length + " chapters from Pressbooks XML (\"" + bookTitle + "\") and synced all stages!"
+              );
+            } catch (err) {
+              setStatusBanner("Pressbooks XML import error: " + err.message);
+            }
+          } else {
+            setNewOerForm((prev) => ({
+              ...prev,
+              title: prev.title || file.name.replace(/\.[^.]+$/, ""),
+              content: text.slice(0, 24000)
+            }));
+          }
         };
         reader.readAsText(file);
         e.target.value = "";
@@ -1808,14 +2044,14 @@
         });
       };
 
-      const handleGenerateGraph = async () => {
-        if (!courseDescription.trim()) return;
+      const runGraphGenerationWithInputs = async (codeToUse, titleToUse, descToUse) => {
+        if (!descToUse.trim()) return;
         setActiveTab("graph");
         setIsGenerating(true);
         setStatusBanner("");
-        // Clear stale preset OER sources when switching to a brand-new custom course description
+
         const isMatchingPreset = Object.values(IAI_PRESETS).some(
-          (p) => p.code.toLowerCase() === courseCode.trim().toLowerCase() && p.description.trim() === courseDescription.trim()
+          (p) => p.code.toLowerCase() === codeToUse.trim().toLowerCase() && p.description.trim() === descToUse.trim()
         );
         const activeOerForNewCourse = isMatchingPreset ? oerSources : [];
         if (!isMatchingPreset) {
@@ -1826,9 +2062,9 @@
           if (apiKey) {
             const prompt =
               "You are an Illinois Articulation Initiative (IAI) curriculum architect. Extract a Directed Acyclic Graph (DAG) of core IAI outcomes AND granular prerequisite subconcepts from this course description.\n" +
-              "Course Code: " + courseCode + "\n" +
-              "Course Title: " + courseTitle + "\n" +
-              "Description: " + courseDescription + "\n" +
+              "Course Code: " + codeToUse + "\n" +
+              "Course Title: " + titleToUse + "\n" +
+              "Description: " + descToUse + "\n" +
               "Rules:\n" +
               "1. Mark nodes taken directly from the official IAI description with \"origin\": \"iai\".\n" +
               "2. Add 3 to 5 granular scaffolding subconcepts that students must master before tackling key IAI outcomes, and mark them with \"origin\": \"subconcept\".\n" +
@@ -1836,7 +2072,7 @@
             const result = await callGeminiJson(prompt);
             const parsed = result?.data;
             if (parsed?.nodes?.length) {
-              const slug = (courseCode || "IAI").replace(/\s+/g, "-");
+              const slug = (codeToUse || "IAI").replace(/\s+/g, "-");
               const enriched = parsed.nodes.map((n, idx) => ({
                 ...n,
                 id: n.id || "c" + (idx + 1),
@@ -1847,34 +2083,37 @@
               setGraph(laidOut);
               fitGraphToViewport(laidOut, canvasViewport);
               setSelectedNodeId(laidOut.nodes[0]?.id || "");
-              syncDownstreamStages(courseCode, courseTitle, laidOut, activeOerForNewCourse);
+              syncDownstreamStages(codeToUse, titleToUse, laidOut, activeOerForNewCourse);
               setStatusBanner("Generated knowledge graph + subconcepts via Gemini AI (" + result.modelUsed + ") and synced all stages.");
               setIsGenerating(false);
               return;
             }
           }
           await new Promise((r) => setTimeout(r, 800));
-          const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription, canvasViewport.width);
+          const localGraph = parseDescriptionLocally(codeToUse, titleToUse, descToUse, canvasViewport.width);
           setGraph(localGraph);
           fitGraphToViewport(localGraph, canvasViewport);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
-          syncDownstreamStages(courseCode, courseTitle, localGraph, activeOerForNewCourse);
+          syncDownstreamStages(codeToUse, titleToUse, localGraph, activeOerForNewCourse);
           setStatusBanner(
-            "Generated knowledge graph for " + courseCode + " and synced Stages 3–5 (add a Gemini API key for deeper AI subconcept expansion)."
+            "Generated knowledge graph for " + codeToUse + " and synced Stages 3–5 (add a Gemini API key for deeper AI subconcept expansion)."
           );
         } catch (err) {
-          const localGraph = parseDescriptionLocally(courseCode, courseTitle, courseDescription, canvasViewport.width);
+          const localGraph = parseDescriptionLocally(codeToUse, titleToUse, descToUse, canvasViewport.width);
           setGraph(localGraph);
           fitGraphToViewport(localGraph, canvasViewport);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
-          syncDownstreamStages(courseCode, courseTitle, localGraph, activeOerForNewCourse);
+          syncDownstreamStages(codeToUse, titleToUse, localGraph, activeOerForNewCourse);
           setStatusBanner("Switched to local parser — " + err.message);
         } finally {
           setIsGenerating(false);
         }
       };
 
-      // Expand subconcepts for a single node OR across the whole course
+      const handleGenerateGraph = async () => {
+        await runGraphGenerationWithInputs(courseCode, courseTitle, courseDescription);
+      };
+
       const handleExpandSubconcepts = async (singleNode = null) => {
         setIsExpandingSubconcepts(true);
         try {
@@ -1926,7 +2165,6 @@
             }
           }
 
-          // Deterministic local subconcept expansion
           const target = singleNode || selectedNode || graph.nodes.find((n) => n.origin !== "subconcept") || graph.nodes[0];
           if (target) {
             const { newNodes, nextEdges } = generateLocalSubconceptsForNode(target, graph.edges, courseCode);
@@ -2278,7 +2516,7 @@
           </header>
 
           <div className="flex flex-1 overflow-hidden">
-            <aside className="w-72 bg-white border-r border-slate-200 flex flex-col shrink-0 overflow-y-auto p-3.5 gap-3.5">
+            <aside className="w-72 bg-white border-r border-slate-200 flex flex-col shrink-0 overflow-y-auto p-3.5 gap-3">
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -2311,7 +2549,32 @@
                 </div>
               </div>
 
-              <div className="space-y-2.5">
+              {/* Import directly from IAI / iTransfer or Catalog URL */}
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                  Import From IAI / Catalog URL
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="url"
+                    value={iaiUrlInput}
+                    onChange={(e) => setIaiUrlInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") handleFetchFromIaiUrl(); }}
+                    placeholder="Paste itransfer.org URL..."
+                    className="flex-1 min-w-0 px-2 py-1 text-xs border border-slate-300 rounded bg-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleFetchFromIaiUrl}
+                    disabled={!iaiUrlInput.trim() || isFetchingUrl || isGenerating}
+                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-semibold shrink-0"
+                  >
+                    {isFetchingUrl ? "..." : "Fetch"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">IAI Code</label>
@@ -2363,7 +2626,6 @@
                 )}
               </div>
 
-              {/* OER Source Coverage Summary Card */}
               <div className="bg-indigo-50/70 border border-indigo-200 rounded-lg p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase text-indigo-900">Adopted OER Library</span>
@@ -2371,7 +2633,7 @@
                     onClick={() => setActiveTab("identify")}
                     className="text-[11px] font-bold text-indigo-700 hover:underline"
                   >
-                    + Add Text
+                    + Add Text / XML
                   </button>
                 </div>
                 <div className="text-xs text-indigo-950">
@@ -2386,21 +2648,21 @@
                 </div>
               </div>
 
-              <div className="border-t border-slate-200 pt-3 mt-auto">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+              <div className="border-t border-slate-200 pt-2.5 mt-auto">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   Provenance Breakdown
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-slate-50 border border-slate-200 rounded-md p-2">
-                    <div className="text-base font-bold text-indigo-700">{iaiCoreCount}</div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-md p-1.5">
+                    <div className="text-sm font-bold text-indigo-700">{iaiCoreCount}</div>
                     <div className="text-[10px] text-slate-500">IAI Core</div>
                   </div>
-                  <div className="bg-violet-50 border border-violet-200 rounded-md p-2">
-                    <div className="text-base font-bold text-violet-700">{subconceptCount}</div>
+                  <div className="bg-violet-50 border border-violet-200 rounded-md p-1.5">
+                    <div className="text-sm font-bold text-violet-700">{subconceptCount}</div>
                     <div className="text-[10px] text-violet-700">Subconcepts</div>
                   </div>
-                  <div className="bg-slate-50 border border-slate-200 rounded-md p-2">
-                    <div className="text-base font-bold text-emerald-700">{graph.edges.length}</div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-md p-1.5">
+                    <div className="text-sm font-bold text-emerald-700">{graph.edges.length}</div>
                     <div className="text-[10px] text-slate-500">Prereq Links</div>
                   </div>
                 </div>
@@ -2420,7 +2682,6 @@
                       className="px-2.5 py-1 text-xs border border-slate-300 rounded-md w-36 focus:outline-none focus:border-indigo-500"
                     />
 
-                    {/* Provenance Filter: IAI Core vs Subconcepts */}
                     <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 text-xs">
                       {[
                         { id: "all", label: "All (" + graph.nodes.length + ")" },
@@ -2501,7 +2762,6 @@
                   </div>
                 </div>
 
-                {/* Legend bar clarifying Solid IAI Outcome vs Dashed Subconcept */}
                 <div className="bg-slate-50 border-b border-slate-200 px-3 py-1 flex items-center justify-between text-[11px] text-slate-600">
                   <div className="flex items-center gap-4">
                     <span className="flex items-center gap-1.5">
@@ -2781,7 +3041,7 @@
               </main>
             )}
 
-            {/* STAGE 2: ALIGN OER TEXTBOOK CONTENT */}
+            {/* STAGE 2: ALIGN OER TEXTBOOK CONTENT & PRESSBOOKS XML */}
             {activeTab === "identify" && (
               <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
                 <div className="max-w-4xl mx-auto space-y-5">
@@ -2795,22 +3055,35 @@
                           Adopt & Map OER Textbook Chapters to {courseCode} ({courseTitle})
                         </h2>
                         <p className="text-xs text-slate-600 mt-1">
-                          Paste chapters, OpenStax/LibreTexts sections, or upload <code className="bg-slate-100 px-1 rounded">.txt</code> / <code className="bg-slate-100 px-1 rounded">.md</code> readings. Adding or removing OER sources automatically updates your weekly syllabus (Stage 3) and source-grounded assessments (Stage 4).
+                          Upload a <strong>Pressbooks XML (.xml)</strong> book export to auto-import all chapters with license metadata, upload <code className="bg-slate-100 px-1 rounded">.txt</code>/<code className="bg-slate-100 px-1 rounded">.md</code> files, or paste OpenStax/LibreTexts passages below.
                         </p>
                       </div>
-                      <div>
+                      <div className="flex items-center gap-2 flex-wrap">
                         <input
                           ref={oerFileInputRef}
                           type="file"
-                          accept=".txt,.md,.csv"
+                          accept=".xml,.txt,.md,.csv"
+                          onChange={handleUploadOerFile}
+                          className="hidden"
+                        />
+                        <input
+                          ref={pressbooksInputRef}
+                          type="file"
+                          accept=".xml"
                           onChange={handleUploadOerFile}
                           className="hidden"
                         />
                         <button
+                          onClick={() => pressbooksInputRef.current?.click()}
+                          className="px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold shadow-sm"
+                        >
+                          Upload Pressbooks XML
+                        </button>
+                        <button
                           onClick={() => oerFileInputRef.current?.click()}
                           className="px-3 py-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold"
                         >
-                          Upload .txt / .md Chapter
+                          Upload .txt / .md
                         </button>
                       </div>
                     </div>
@@ -2852,10 +3125,10 @@
 
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Paste OER Textbook Section or Chapter Content *
+                        Or Paste OER Textbook Section / Chapter Content *
                       </label>
                       <textarea
-                        rows={6}
+                        rows={5}
                         value={newOerForm.content}
                         onChange={(e) => setNewOerForm({ ...newOerForm, content: e.target.value })}
                         placeholder="Paste definitions, theorems, examples, and reading text from your chosen OER textbook..."
@@ -2865,14 +3138,14 @@
 
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-[11px] text-slate-500">
-                        Tip: Include section headings so automatic concept mapping aligns accurately.
+                        Pressbooks XML exports automatically split every published chapter into separate aligned sources.
                       </span>
                       <button
                         onClick={handleAddOerSource}
                         disabled={!newOerForm.title.trim() || !newOerForm.content.trim()}
                         className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
                       >
-                        + Add OER Source & Sync All Stages
+                        + Add OER Passage & Sync All Stages
                       </button>
                     </div>
                   </div>
@@ -2948,7 +3221,7 @@
                     </h3>
                     {oerSources.length === 0 ? (
                       <div className="bg-white border border-dashed border-slate-300 rounded-xl p-6 text-center text-xs text-slate-500">
-                        No OER textbook chapters ingested for <strong>{courseCode}</strong> yet. Paste or upload a chapter above to ground your syllabus and assessments.
+                        No OER textbook chapters ingested for <strong>{courseCode}</strong> yet. Upload a Pressbooks XML file or paste a chapter above to ground your syllabus and assessments.
                       </div>
                     ) : (
                       oerSources.map((src) => (
@@ -3347,7 +3620,7 @@
               </main>
             )}
 
-            {/* RIGHT INSPECTOR PANEL: OER CLASSROOM STUDIO + CONCEPT DETAILS */}
+            {/* RIGHT INSPECTOR PANEL */}
             {selectedNode && (
               <aside className="w-80 xl:w-96 bg-white border-l border-slate-200 flex flex-col shrink-0 overflow-hidden">
                 <div className="flex border-b border-slate-200 bg-slate-50">
@@ -3609,7 +3882,6 @@
                       </div>
                     )}
 
-                    {/* SECTION 1: Ready-to-Use Classroom Activity & Assessment Builder */}
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
@@ -3682,7 +3954,6 @@
                       />
                     </div>
 
-                    {/* SECTION 2: Concept-Specific Interactive Sandbox */}
                     <div className="border-t border-slate-200 pt-3 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
