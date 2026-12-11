@@ -58,6 +58,136 @@
       }
     }
 
+    function buildSafeModulePlan(courseCode, courseTitle, graph, oerSources, desiredCount, modality, auditMap) {
+      const externalBuilder =
+        (typeof E.buildLocalModulePlan === "function" && E.buildLocalModulePlan) ||
+        (typeof window.StudioStore?.buildLocalModulePlan === "function" && window.StudioStore.buildLocalModulePlan) ||
+        (typeof window.buildLocalModulePlan === "function" && window.buildLocalModulePlan);
+
+      if (externalBuilder) {
+        try {
+          const built = externalBuilder(courseCode, courseTitle, graph, oerSources, desiredCount, modality, auditMap);
+          if (built && Array.isArray(built.modules) && built.modules.length > 0) {
+            return built;
+          }
+        } catch (err) {
+          console.warn("External module plan builder fell back to local builder:", err);
+        }
+      }
+
+      const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+      const edges = Array.isArray(graph?.edges) ? graph.edges : [];
+      const count = Math.max(1, Math.min(32, parseInt(desiredCount, 10) || 8));
+
+      // Topological sort so prerequisite nodes appear in earlier modules
+      const inDegree = {};
+      const adj = {};
+      nodes.forEach((n) => {
+        inDegree[n.id] = 0;
+        adj[n.id] = [];
+      });
+      edges.forEach((edge) => {
+        const src = edge.source || edge.from;
+        const tgt = edge.target || edge.to;
+        if (src && tgt && inDegree[tgt] !== undefined && adj[src]) {
+          adj[src].push(tgt);
+          inDegree[tgt] += 1;
+        }
+      });
+
+      const queue = nodes.filter((n) => inDegree[n.id] === 0);
+      const ordered = [];
+      const visited = new Set();
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        if (visited.has(curr.id)) continue;
+        visited.add(curr.id);
+        ordered.push(curr);
+        (adj[curr.id] || []).forEach((nxtId) => {
+          inDegree[nxtId] -= 1;
+          if (inDegree[nxtId] <= 0) {
+            const nxtNode = nodes.find((n) => n.id === nxtId);
+            if (nxtNode) queue.push(nxtNode);
+          }
+        });
+      }
+      nodes.forEach((n) => {
+        if (!visited.has(n.id)) ordered.push(n);
+      });
+
+      const buckets = Array.from({ length: count }, () => []);
+      if (ordered.length > 0) {
+        ordered.forEach((node, idx) => {
+          const bucketIdx = Math.min(count - 1, Math.floor((idx * count) / ordered.length));
+          buckets[bucketIdx].push(node);
+        });
+      }
+
+      const modMode = String(modality || "In-Person / Hybrid");
+      const modules = buckets.map((bucketNodes, idx) => {
+        const modNum = idx + 1;
+        const primary = bucketNodes[0];
+        const title = bucketNodes.length
+          ? bucketNodes.map((n) => n.label).slice(0, 2).join(" & ")
+          : (courseCode + " Synthesis & Review — Part " + modNum);
+        const pacing = count === 16 || count === 15 ? "Week " + modNum : "Module " + modNum + " (Week " + modNum + ")";
+
+        const learningOutcomes = bucketNodes.length
+          ? bucketNodes.map((n, oIdx) => {
+              const verb = BLOOM_VERBS[n.bloom] || "Apply and explain";
+              const desc = (n.description || n.label || "").replace(/\.$/, "");
+              return {
+                id: "mlo_" + modNum + "_" + oIdx,
+                nodeId: n.id,
+                origin: n.origin || "iai",
+                bloom: n.bloom || "Apply",
+                label: n.label,
+                statement: verb + " " + n.label.toLowerCase() + " (" + desc + ")."
+              };
+            })
+          : [
+              {
+                id: "mlo_" + modNum + "_0",
+                nodeId: "",
+                origin: "custom",
+                bloom: "Analyze",
+                label: "Cumulative Integration",
+                statement: "Synthesize and apply cumulative concepts from " + courseCode + " across multi-step scenarios."
+              }
+            ];
+
+        const topicSummary = bucketNodes.length
+          ? bucketNodes.map((n) => n.label).join(", ")
+          : "cumulative " + courseCode + " outcomes";
+
+        const activeLearning = modMode.includes("Asynchronous")
+          ? "Asynchronous structured discussion board and interactive peer-annotated worked example workshop on " + topicSummary + "."
+          : modMode.includes("Synchronous")
+          ? "Live breakout-room problem clinic and collaborative digital whiteboard synthesis focused on " + topicSummary + "."
+          : "Think-Pair-Share studio workshop and guided small-group problem-solving lab centered on " + topicSummary + ".";
+
+        const formativeCheck =
+          "Low-stakes mastery check and brief muddiest-point reflection assessing student readiness in " + topicSummary + ".";
+
+        const oerReadings = (oerSources || [])
+          .slice(0, 2)
+          .map((s) => s.title + " (" + (s.license || "CC BY") + ")");
+
+        return {
+          moduleNumber: modNum,
+          title,
+          pacing,
+          conceptIds: bucketNodes.map((n) => n.id),
+          learningOutcomes,
+          oerReadings,
+          activeLearning,
+          formativeCheck
+        };
+      });
+
+      return { courseCode, courseTitle, modality: modMode, modules };
+    }
+
     function normalizeOutcomeItem(item, idx, modNum) {
       if (typeof item === "string") {
         return {
@@ -286,7 +416,6 @@
         setModuleInputDraft(String(studio.desiredModuleCount));
       }, [studio.desiredModuleCount]);
 
-      // Refresh from localStorage on mount, window focus, or cross-tab storage event so OER updates appear immediately
       useEffect(() => {
         const refreshFromStorage = () => {
           const snap = readLatestStorageSnapshot();
@@ -307,14 +436,16 @@
         };
       }, []);
 
-      const latestSnapshot = useMemo(() => readLatestStorageSnapshot(), [storageTick, studio.oerSources, studio.aiAuditMap]);
+      const latestSnapshot = useMemo(
+        () => readLatestStorageSnapshot(),
+        [storageTick, studio.oerSources, studio.aiAuditMap]
+      );
       const activeOerSources = studio.oerSources?.length ? studio.oerSources : (latestSnapshot.oerSources || []);
       const mergedAuditMap = useMemo(
         () => ({ ...(studio.nodeOerAuditMap || {}), ...(latestSnapshot.aiAuditMap || {}), ...(studio.aiAuditMap || {}) }),
         [studio.nodeOerAuditMap, latestSnapshot.aiAuditMap, studio.aiAuditMap]
       );
 
-      // Persist generatedModulePlan directly to localStorage so AI & custom fields never disappear across navigation
       const savePlanSafely = (nextPlan) => {
         studio.setGeneratedModulePlan(nextPlan);
         try {
@@ -333,7 +464,7 @@
         );
         if (!hasBlankFields) return;
 
-        const fallbackPlan = E.buildLocalModulePlan(
+        const fallbackPlan = buildSafeModulePlan(
           studio.courseCode,
           studio.courseTitle,
           studio.graph,
@@ -375,7 +506,7 @@
         setModuleInputDraft(String(count));
         setEditingModuleNum(null);
         studio.setDesiredModuleCount(count);
-        const rawPlan = E.buildLocalModulePlan(
+        const rawPlan = buildSafeModulePlan(
           studio.courseCode,
           studio.courseTitle,
           studio.graph,
@@ -405,7 +536,7 @@
               return;
             }
           }
-          const plan = E.buildLocalModulePlan(
+          const plan = buildSafeModulePlan(
             studio.courseCode,
             studio.courseTitle,
             studio.graph,
@@ -424,7 +555,7 @@
       const handleModalityChange = (mod) => {
         setEditingModuleNum(null);
         studio.setCourseModality(mod);
-        const rawPlan = E.buildLocalModulePlan(
+        const rawPlan = buildSafeModulePlan(
           studio.courseCode,
           studio.courseTitle,
           studio.graph,
