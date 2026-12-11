@@ -17,12 +17,36 @@
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState } = React;
+    const { useState, useEffect } = React;
     const E = window.IAIEngine;
 
     function CoursePlanPage() {
       const studio = window.useStudioWorkspace(820);
       const [isPlanningCourse, setIsPlanningCourse] = useState(false);
+      const [moduleInputDraft, setModuleInputDraft] = useState(String(studio.desiredModuleCount || 8));
+
+      useEffect(() => {
+        setModuleInputDraft(String(studio.desiredModuleCount));
+      }, [studio.desiredModuleCount]);
+
+      const applyModuleCount = (rawVal) => {
+        const parsed = parseInt(rawVal, 10);
+        if (isNaN(parsed)) return;
+        const count = Math.max(1, Math.min(32, parsed));
+        setModuleInputDraft(String(count));
+        studio.setDesiredModuleCount(count);
+        studio.setGeneratedModulePlan(
+          E.buildLocalModulePlan(
+            studio.courseCode,
+            studio.courseTitle,
+            studio.graph,
+            studio.oerSources,
+            count,
+            studio.courseModality,
+            studio.aiAuditMap
+          )
+        );
+      };
 
       const handleGenerateModulePlan = async () => {
         setIsPlanningCourse(true);
@@ -57,20 +81,22 @@
         }
       };
 
-      const handleModuleCountChange = (val) => {
-        const count = Number(val);
-        studio.setDesiredModuleCount(count);
-        studio.setGeneratedModulePlan(
-          E.buildLocalModulePlan(studio.courseCode, studio.courseTitle, studio.graph, studio.oerSources, count, studio.courseModality, studio.aiAuditMap)
-        );
-      };
-
       const handleModalityChange = (mod) => {
         studio.setCourseModality(mod);
         studio.setGeneratedModulePlan(
-          E.buildLocalModulePlan(studio.courseCode, studio.courseTitle, studio.graph, studio.oerSources, studio.desiredModuleCount, mod, studio.aiAuditMap)
+          E.buildLocalModulePlan(
+            studio.courseCode,
+            studio.courseTitle,
+            studio.graph,
+            studio.oerSources,
+            studio.desiredModuleCount,
+            mod,
+            studio.aiAuditMap
+          )
         );
       };
+
+      const presetCounts = [4, 8, 12, 14, 15, 16];
 
       return (
         <window.StudioShell activePage="plan" studio={studio}>
@@ -85,13 +111,47 @@
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2.5 flex-wrap">
+                <div className="flex items-end gap-3 flex-wrap">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Modules / Weeks</label>
-                    <select value={studio.desiredModuleCount} onChange={(e) => handleModuleCountChange(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-semibold">
-                      {[4, 6, 8, 12, 16].map((n) => <option key={n} value={n}>{n} Modules</option>)}
-                    </select>
+                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Modules / Weeks (1–32)</label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min="1"
+                        max="32"
+                        value={moduleInputDraft}
+                        onChange={(e) => {
+                          setModuleInputDraft(e.target.value);
+                          const n = parseInt(e.target.value, 10);
+                          if (!isNaN(n) && n >= 1 && n <= 32) {
+                            applyModuleCount(n);
+                          }
+                        }}
+                        onBlur={() => {
+                          if (!moduleInputDraft || isNaN(parseInt(moduleInputDraft, 10))) {
+                            setModuleInputDraft(String(studio.desiredModuleCount));
+                          } else {
+                            applyModuleCount(moduleInputDraft);
+                          }
+                        }}
+                        aria-label="Custom module count"
+                        className="w-16 px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-bold text-slate-900 focus:border-indigo-500 focus:outline-none"
+                      />
+                      <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200">
+                        {presetCounts.map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => applyModuleCount(n)}
+                            className={"px-2 py-1 rounded text-[11px] font-semibold transition " + (studio.desiredModuleCount === n ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600 hover:text-slate-900")}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
+
                   <div>
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Modality</label>
                     <select value={studio.courseModality} onChange={(e) => handleModalityChange(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-semibold">
@@ -100,10 +160,11 @@
                       <option>Synchronous Virtual</option>
                     </select>
                   </div>
-                  <button onClick={handleGenerateModulePlan} disabled={isPlanningCourse} className="mt-4 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm">
+
+                  <button onClick={handleGenerateModulePlan} disabled={isPlanningCourse} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm">
                     {isPlanningCourse ? "Building Plan..." : "✨ Rebuild Sequence"}
                   </button>
-                  <a href="oer.html" className="mt-4 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">
+                  <a href="oer.html" className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">
                     Next: 3. Align OER →
                   </a>
                 </div>
