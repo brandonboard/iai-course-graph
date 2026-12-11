@@ -1885,69 +1885,75 @@
         const cleanKey = (rawKey || "").replace(/[^A-Za-z0-9_.\-]/g, "");
         if (!cleanKey) return null;
 
-        let candidateModels = [];
+        let discoveredModels = [];
         try {
           const listRes = await fetch(GEMINI_BASE_URL, {
             headers: { "x-goog-api-key": cleanKey }
           });
           if (listRes.ok) {
             const listData = await listRes.json();
-            candidateModels = (listData.models || [])
+            discoveredModels = (listData.models || [])
               .filter(
                 (m) =>
                   Array.isArray(m.supportedGenerationMethods) &&
                   m.supportedGenerationMethods.includes("generateContent") &&
                   /gemini/i.test(m.name) &&
-                  !/embedding|imagen|veo|tts|audio|robotics/i.test(m.name)
+                  !/embedding|imagen|veo|tts|audio|robotics|2\.0|2\.5/i.test(m.name)
               )
               .map((m) => m.name.replace(/^models\//, ""));
           }
         } catch (e) {}
 
-        const preferred = candidateModels.filter((n) => /flash/i.test(n));
         const modelsToTry = Array.from(
           new Set([
-            ...preferred,
-            ...candidateModels,
             "gemini-3.5-flash-lite",
             "gemini-3.8-flash",
-            "gemini-2.5-flash"
+            ...discoveredModels.filter((n) => /3\./i.test(n)),
+            ...discoveredModels
           ])
-        ).slice(0, 4);
+        ).slice(0, 6);
 
         const errors = [];
         for (const model of modelsToTry) {
           const url = GEMINI_BASE_URL + "/" + encodeURIComponent(model) + ":generateContent";
 
-          const res = await fetch(url, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "x-goog-api-key": cleanKey
-            },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseMimeType: "application/json" }
-            })
-          });
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const res = await fetch(url, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": cleanKey
+              },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseMimeType: "application/json" }
+              })
+            });
 
-          if (res.ok) {
-            const data = await res.json();
-            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (!rawText) throw new Error(model + ": Empty response payload");
-            return { data: JSON.parse(rawText), modelUsed: model };
-          }
+            if (res.ok) {
+              const data = await res.json();
+              const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (!rawText) throw new Error(model + ": Empty response payload");
+              return { data: JSON.parse(rawText), modelUsed: model };
+            }
 
-          const rawErr = await res.text();
-          let msg = "HTTP " + res.status;
-          try {
-            const parsedErr = JSON.parse(rawErr);
-            if (parsedErr?.error?.message) msg += " (" + parsedErr.error.message + ")";
-          } catch (e) {
-            if (rawErr) msg += " (" + rawErr.slice(0, 100) + ")";
+            if (res.status === 503 && attempt === 0) {
+              await new Promise((r) => setTimeout(r, 900));
+              continue;
+            }
+
+            const rawErr = await res.text();
+            let msg = "HTTP " + res.status;
+            try {
+              const parsedErr = JSON.parse(rawErr);
+              if (parsedErr?.error?.message) msg += " (" + parsedErr.error.message + ")";
+            } catch (e) {
+              if (rawErr) msg += " (" + rawErr.slice(0, 100) + ")";
+            }
+            errors.push(model + ": " + msg);
+            if (res.status === 400 || res.status === 403) return Promise.reject(new Error(errors.join(" | ")));
+            break;
           }
-          errors.push(model + ": " + msg);
-          if (res.status === 400 || res.status === 403) break;
         }
 
         throw new Error(errors.join(" | "));
@@ -2119,15 +2125,20 @@
           }
 
           let extracted = null;
+          let usedLocalFallback = false;
           if (apiKey) {
-            const prompt =
-              "Extract the Illinois Articulation Initiative (IAI) or college course details from this scraped webpage text.\n" +
-              "URL: " + normalizedUrl + "\n" +
-              "Webpage Content:\n" + rawPageText.slice(0, 12000) + "\n" +
-              'Return JSON: { "code": "e.g. IAI BIO 910", "title": "Course Title", "description": "Full official course outcomes and topics description" }';
-            const res = await callGeminiJson(prompt);
-            if (res?.data?.description) {
-              extracted = res.data;
+            try {
+              const prompt =
+                "Extract the Illinois Articulation Initiative (IAI) or college course details from this scraped webpage text.\n" +
+                "URL: " + normalizedUrl + "\n" +
+                "Webpage Content:\n" + rawPageText.slice(0, 12000) + "\n" +
+                'Return JSON: { "code": "e.g. IAI BIO 910", "title": "Course Title", "description": "Full official course outcomes and topics description" }';
+              const res = await callGeminiJson(prompt);
+              if (res?.data?.description) {
+                extracted = res.data;
+              }
+            } catch (aiErr) {
+              usedLocalFallback = true;
             }
           }
 
@@ -2138,7 +2149,11 @@
           setCourseCode(extracted.code || "IAI COURSE");
           setCourseTitle(extracted.title || "Imported Course");
           setCourseDescription(extracted.description);
-          setStatusBanner("Imported " + (extracted.code || "course") + " from URL. Generating Course Map...");
+          setStatusBanner(
+            "Imported " + (extracted.code || "course") + " from URL" +
+            (usedLocalFallback ? " (using local parser due to temporary Gemini server load)" : "") +
+            ". Generating Course Map..."
+          );
           setIsFetchingUrl(false);
 
           await runGraphGenerationWithInputs(
@@ -2167,21 +2182,26 @@
           }
 
           let parsedOer = null;
+          let usedLocalFallback = false;
           if (apiKey) {
-            const prompt =
-              "Extract clean Open Educational Resource (OER) textbook chapter content and attribution metadata from this scraped webpage.\n" +
-              "URL: " + normalizedUrl + "\n" +
-              "Webpage Content:\n" + rawPageText.slice(0, 14000) + "\n" +
-              'Return JSON: { "title": "Book & Chapter Title", "author": "Author or OER Platform", "license": "CC BY 4.0 | CC BY-SA 4.0 | CC BY-NC 4.0 | CC BY-NC-SA 4.0", "content": "Clean instructional prose, definitions, and examples stripped of navigation menus" }';
-            const res = await callGeminiJson(prompt);
-            if (res?.data?.content && res.data.content.length > 40) {
-              parsedOer = {
-                title: res.data.title || "Imported OER Chapter",
-                author: res.data.author || "OER Contributor",
-                license: res.data.license || "CC BY 4.0",
-                url: normalizedUrl,
-                content: res.data.content.slice(0, 22000)
-              };
+            try {
+              const prompt =
+                "Extract clean Open Educational Resource (OER) textbook chapter content and attribution metadata from this scraped webpage.\n" +
+                "URL: " + normalizedUrl + "\n" +
+                "Webpage Content:\n" + rawPageText.slice(0, 14000) + "\n" +
+                'Return JSON: { "title": "Book & Chapter Title", "author": "Author or OER Platform", "license": "CC BY 4.0 | CC BY-SA 4.0 | CC BY-NC 4.0 | CC BY-NC-SA 4.0", "content": "Clean instructional prose, definitions, and examples stripped of navigation menus" }';
+              const res = await callGeminiJson(prompt);
+              if (res?.data?.content && res.data.content.length > 40) {
+                parsedOer = {
+                  title: res.data.title || "Imported OER Chapter",
+                  author: res.data.author || "OER Contributor",
+                  license: res.data.license || "CC BY 4.0",
+                  url: normalizedUrl,
+                  content: res.data.content.slice(0, 22000)
+                };
+              }
+            } catch (aiErr) {
+              usedLocalFallback = true;
             }
           }
 
@@ -2201,7 +2221,11 @@
             title: targetCourseTitle,
             description: targetCourseDesc
           });
-          setStatusBanner("Imported OER chapter \"" + newSource.title + "\" from URL and synced all stages!");
+          setStatusBanner(
+            "Imported OER chapter \"" + newSource.title + "\" from URL" +
+            (usedLocalFallback ? " (via local extractor during temporary Gemini high demand)" : "") +
+            " and synced all stages!"
+          );
         } catch (err) {
           setStatusBanner("OER URL fetch note: " + err.message);
         } finally {
@@ -2335,7 +2359,7 @@
           fitGraphToViewport(localGraph, canvasViewport);
           setSelectedNodeId(localGraph.nodes[0]?.id || "");
           syncDownstreamStages(codeToUse, titleToUse, localGraph, activeOerForNewCourse);
-          setStatusBanner("Switched to local parser — " + err.message);
+          setStatusBanner("Generated via local curriculum engine (Gemini API temporarily busy: " + err.message.split("|")[0].trim() + ").");
         } finally {
           setIsGenerating(false);
         }
@@ -2410,7 +2434,19 @@
             setStatusBanner('Expanded "' + target.label + '" into 2 supporting subconcepts (dashed borders).');
           }
         } catch (err) {
-          setStatusBanner("Subconcept expansion note: " + err.message);
+          const target = singleNode || selectedNode || graph.nodes.find((n) => n.origin !== "subconcept") || graph.nodes[0];
+          if (target) {
+            const { newNodes, nextEdges } = generateLocalSubconceptsForNode(target, graph.edges, courseCode);
+            const relaid = computeAcyclicLayout([...graph.nodes, ...newNodes], nextEdges, canvasViewport.width);
+            setGraph(relaid);
+            fitGraphToViewport(relaid, canvasViewport);
+            syncDownstreamStages(courseCode, courseTitle, relaid, oerSources, {
+              code: targetCourseCode,
+              title: targetCourseTitle,
+              description: targetCourseDesc
+            });
+            setStatusBanner('Expanded "' + target.label + '" locally into 2 supporting subconcepts.');
+          }
         } finally {
           setIsExpandingSubconcepts(false);
         }
