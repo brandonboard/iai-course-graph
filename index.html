@@ -26,7 +26,6 @@
     const GEMINI_BASE_URL = HTTPS + "generativelanguage.googleapis.com/v1beta/models";
     const AI_STUDIO_KEY_URL = HTTPS + "aistudio.google.com/apikey";
     const JINA_READER_PREFIX = HTTPS + "r.jina.ai/";
-    const ALLORIGINS_PROXY = HTTPS + "api.allorigins.win/raw?url=";
     const STORAGE_KEY = "iai_oer_studio_workspace_v4";
 
     const NODE_WIDTH = 208;
@@ -2088,26 +2087,74 @@
         setStatusBanner("Loaded " + p.code + " (" + p.title + ") and synced all 5 studio stages.");
       };
 
-      async function fetchPageTextViaCorsProxy(targetUrl) {
-        let rawPageText = "";
+      async function fetchWithTimeout(url, options = {}, timeoutMs = 9000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
-          const jinaRes = await fetch(JINA_READER_PREFIX + targetUrl);
-          if (jinaRes.ok) {
-            rawPageText = await jinaRes.text();
-          }
-        } catch (e) {}
-
-        if (!rawPageText || rawPageText.length < 80) {
-          const aoRes = await fetch(ALLORIGINS_PROXY + encodeURIComponent(targetUrl));
-          if (aoRes.ok) {
-            const html = await aoRes.text();
-            rawPageText = stripHtmlToPlainText(html);
-          }
+          return await fetch(url, { ...options, signal: controller.signal });
+        } finally {
+          clearTimeout(timer);
         }
-        return rawPageText;
       }
 
-      // Fetch IAI / Course Descriptor from pasted URL via CORS reader proxy
+      async function fetchPageTextViaCorsProxy(targetUrl) {
+        const strategies = [
+          {
+            name: "Jina Reader",
+            run: async () => {
+              const res = await fetchWithTimeout(JINA_READER_PREFIX + targetUrl);
+              if (!res.ok) throw new Error("HTTP " + res.status);
+              return await res.text();
+            }
+          },
+          {
+            name: "CorsProxy.io",
+            run: async () => {
+              const res = await fetchWithTimeout(HTTPS + "corsproxy.io/?url=" + encodeURIComponent(targetUrl));
+              if (!res.ok) throw new Error("HTTP " + res.status);
+              return stripHtmlToPlainText(await res.text());
+            }
+          },
+          {
+            name: "CodeTabs Proxy",
+            run: async () => {
+              const res = await fetchWithTimeout(HTTPS + "[api.codetabs.com/v1/proxy?quest=](https://api.codetabs.com/v1/proxy?quest=)" + encodeURIComponent(targetUrl));
+              if (!res.ok) throw new Error("HTTP " + res.status);
+              return stripHtmlToPlainText(await res.text());
+            }
+          },
+          {
+            name: "AllOrigins JSON",
+            run: async () => {
+              const res = await fetchWithTimeout(HTTPS + "api.allorigins.win/get?url=" + encodeURIComponent(targetUrl));
+              if (!res.ok) throw new Error("HTTP " + res.status);
+              const data = await res.json();
+              return stripHtmlToPlainText(data?.contents || "");
+            }
+          }
+        ];
+
+        const proxyErrors = [];
+        for (const strat of strategies) {
+          try {
+            const text = await strat.run();
+            if (text && text.trim().length >= 80 && !/Access Denied|403 Forbidden|Just a moment\.\.\./i.test(text.slice(0, 300))) {
+              return text;
+            }
+            proxyErrors.push(strat.name + ": empty or blocked page");
+          } catch (err) {
+            proxyErrors.push(strat.name + ": " + (err?.name === "AbortError" ? "timed out" : err?.message || "network blocked"));
+          }
+        }
+
+        throw new Error(
+          "Could not reach that URL through browser CORS proxies (" +
+            proxyErrors.join("; ") +
+            "). Note: iTransfer.org pages use ASP.NET session state that blocks external scrapers—if importing from iTransfer, copy and paste the course descriptor text directly into the box below."
+        );
+      }
+
+      // Fetch IAI / Course Descriptor from pasted URL via 4-proxy CORS reader chain
       const handleFetchFromIaiUrl = async () => {
         const rawUrl = iaiUrlInput.trim();
         if (!rawUrl) return;
@@ -2117,12 +2164,6 @@
 
         try {
           const rawPageText = await fetchPageTextViaCorsProxy(normalizedUrl);
-
-          if (!rawPageText || rawPageText.length < 60) {
-            throw new Error(
-              "Could not retrieve readable text from that URL (iTransfer session pages sometimes require copying the descriptor text directly)."
-            );
-          }
 
           let extracted = null;
           let usedLocalFallback = false;
@@ -2177,9 +2218,6 @@
 
         try {
           const rawPageText = await fetchPageTextViaCorsProxy(normalizedUrl);
-          if (!rawPageText || rawPageText.length < 60) {
-            throw new Error("Could not extract readable text from that OER URL. Try pasting the chapter text or uploading a Pressbooks XML file.");
-          }
 
           let parsedOer = null;
           let usedLocalFallback = false;
@@ -2817,10 +2855,10 @@
                 </div>
               </div>
 
-              {/* Import directly from IAI / iTransfer or Catalog URL */}
+              {/* Import directly from IAI / Catalog URL */}
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5">
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                  Import From IAI / Catalog URL
+                  Import From Catalog / Course URL
                 </label>
                 <div className="flex gap-1.5">
                   <input
@@ -2828,7 +2866,7 @@
                     value={iaiUrlInput}
                     onChange={(e) => setIaiUrlInput(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") handleFetchFromIaiUrl(); }}
-                    placeholder="Paste itransfer.org URL..."
+                    placeholder="Paste public course URL..."
                     className="flex-1 min-w-0 px-2 py-1 text-xs border border-slate-300 rounded bg-white focus:outline-none focus:border-indigo-500"
                   />
                   <button
@@ -3800,816 +3838,4 @@
 
                       <div className="border-t border-slate-200 pt-4 space-y-3">
                         <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Multi-Node Synthesis Prompt</h4>
-                        <p className="text-xs text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                          {generatedAssessment.synthesisPrompt}
-                        </p>
-
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 pt-2">IAI Calibration Rubric</h4>
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-xs border border-slate-200 rounded-lg">
-                            <thead className="bg-slate-100 text-left">
-                              <tr>
-                                <th className="p-2 border-b">Criterion</th>
-                                <th className="p-2 border-b">Exemplary (Transfer Ready)</th>
-                                <th className="p-2 border-b">Developing</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {generatedAssessment.rubric.map((r, i) => (
-                                <tr key={i} className="border-b">
-                                  <td className="p-2 font-semibold">{r.criterion}</td>
-                                  <td className="p-2 text-emerald-800">{r.exemplary}</td>
-                                  <td className="p-2 text-slate-600">{r.developing}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </main>
-            )}
-
-            {/* STAGE 5: CROSS-COURSE ARTICULATION */}
-            {activeTab === "articulation" && (
-              <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
-                <div className="max-w-4xl mx-auto space-y-5">
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                      Stage 5 • Cross-Course Articulation & Transfer Mapper
-                    </span>
-                    <h2 className="text-lg font-bold text-slate-900 mt-0.5">Transfer Handoff & Sequence Alignment</h2>
-                    <p className="text-xs text-slate-600 mt-1">
-                      Compare your active graph (<strong>{courseCode}: {courseTitle}</strong>) against a receiving transfer course or next course in sequence.
-                    </p>
-                    <div className="grid grid-cols-2 gap-3 mt-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Target Course Code</label>
-                        <input
-                          value={targetCourseCode}
-                          onChange={(e) => setTargetCourseCode(e.target.value)}
-                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Target Course Title</label>
-                        <input
-                          value={targetCourseTitle}
-                          onChange={(e) => setTargetCourseTitle(e.target.value)}
-                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
-                        />
-                      </div>
-                    </div>
-                    <div className="mt-3">
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Target Course Description</label>
-                      <textarea
-                        rows={4}
-                        value={targetCourseDesc}
-                        onChange={(e) => setTargetCourseDesc(e.target.value)}
-                        className="w-full p-2.5 text-xs border border-slate-300 rounded-md"
-                      />
-                    </div>
-                    <div className="mt-3 flex justify-end">
-                      <button
-                        onClick={handleRunArticulation}
-                        disabled={isMappingArticulation}
-                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
-                      >
-                        Analyze Transfer Handoff
-                      </button>
-                    </div>
-                  </div>
-
-                  {articulationResult && (
-                    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4 shadow-sm">
-                      <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                        <div>
-                          <div className="text-xs text-slate-500 font-semibold">ARTICULATION BRIDGE</div>
-                          <div className="text-base font-bold text-slate-900">
-                            {articulationResult.sourceCode} ({articulationResult.sourceTitle}) → {articulationResult.targetCode} ({articulationResult.targetTitle})
-                          </div>
-                        </div>
-                        <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-                          Readiness Score: {articulationResult.bridgeReadiness}%
-                        </div>
-                      </div>
-
-                      <div>
-                        <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Capstone Exit Competencies Feeding Next Course</h4>
-                        <div className="flex flex-wrap gap-2">
-                          {articulationResult.exitNodes.map((n) => (
-                            <span key={n.id} className="px-3 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-800">
-                              {n.label} ({n.bloom})
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div>
-                        <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Transfer Panel Recommendations</h4>
-                        <ul className="space-y-1.5 text-xs text-slate-700">
-                          {articulationResult.recommendations.map((r, idx) => (
-                            <li key={idx}>• {r}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </main>
-            )}
-
-            {/* RIGHT INSPECTOR PANEL */}
-            {selectedNode && (
-              <aside className="w-80 xl:w-96 bg-white border-l border-slate-200 flex flex-col shrink-0 overflow-hidden">
-                <div className="flex border-b border-slate-200 bg-slate-50">
-                  <button
-                    onClick={() => setInspectorSubTab("oer")}
-                    className={
-                      "flex-1 py-2.5 text-xs font-bold border-b-2 transition " +
-                      (inspectorSubTab === "oer"
-                        ? "border-indigo-600 text-indigo-700 bg-white"
-                        : "border-transparent text-slate-500 hover:text-slate-800")
-                    }
-                  >
-                    OER & Classroom Studio
-                  </button>
-                  <button
-                    onClick={() => setInspectorSubTab("details")}
-                    className={
-                      "flex-1 py-2.5 text-xs font-bold border-b-2 transition " +
-                      (inspectorSubTab === "details"
-                        ? "border-indigo-600 text-indigo-700 bg-white"
-                        : "border-transparent text-slate-500 hover:text-slate-800")
-                    }
-                  >
-                    Concept & Subconcepts
-                  </button>
-                </div>
-
-                {inspectorSubTab === "details" ? (
-                  <div className="p-4 overflow-y-auto space-y-4 flex-1">
-                    {!isEditingNode ? (
-                      <>
-                        <div>
-                          <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                            <span
-                              className={
-                                "text-[10px] font-bold px-2 py-0.5 rounded " +
-                                (selectedNode.origin === "subconcept"
-                                  ? "bg-violet-100 text-violet-800"
-                                  : "bg-slate-800 text-white")
-                              }
-                            >
-                              {selectedNode.origin === "subconcept" ? "Supporting Subconcept" : "Official IAI Outcome"}
-                            </span>
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
-                              {selectedNode.module}
-                            </span>
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-800">
-                              Bloom: {selectedNode.bloom}
-                            </span>
-                          </div>
-                          <h2 className="text-base font-bold text-slate-900 mt-2 break-words">{selectedNode.label}</h2>
-                          <div className="text-[11px] font-mono text-slate-400 mt-0.5 break-all">{selectedNode.skosUri}</div>
-                        </div>
-
-                        <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
-                          {selectedNode.description}
-                        </p>
-
-                        <button
-                          onClick={() => handleExpandSubconcepts(selectedNode)}
-                          disabled={isExpandingSubconcepts}
-                          className="w-full py-2 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
-                        >
-                          {isExpandingSubconcepts ? "Generating Subconcepts..." : "✨ Break Down Into Prerequisite Subconcepts"}
-                        </button>
-
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => { setEditDraft({ ...selectedNode }); setIsEditingNode(true); }}
-                            className="flex-1 py-1.5 px-3 rounded-md border border-slate-300 text-xs font-semibold hover:bg-slate-50"
-                          >
-                            Edit Node
-                          </button>
-                          <button
-                            onClick={handleDeleteSelectedNode}
-                            className="py-1.5 px-3 rounded-md border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50"
-                          >
-                            Delete
-                          </button>
-                        </div>
-
-                        <div className="border-t border-slate-200 pt-3">
-                          <div className="text-[11px] font-bold uppercase text-slate-500 mb-1.5">
-                            Incoming Prerequisites
-                          </div>
-                          <div className="space-y-1">
-                            {graph.edges
-                              .filter((e) => e.target === selectedNode.id)
-                              .map((e) => {
-                                const src = graph.nodes.find((n) => n.id === e.source);
-                                if (!src) return null;
-                                return (
-                                  <div key={e.source} className="flex items-center justify-between px-2.5 py-1.5 rounded bg-slate-50 border border-slate-200 text-xs">
-                                    <button
-                                      onClick={() => setSelectedNodeId(src.id)}
-                                      className="font-medium text-indigo-700 hover:underline text-left"
-                                    >
-                                      ← {src.origin === "subconcept" ? "[SUB] " : ""}{src.label}
-                                    </button>
-                                    <button
-                                      onClick={() => handleRemoveEdge(src.id, selectedNode.id)}
-                                      className="text-slate-400 hover:text-rose-600 font-bold ml-2"
-                                      title="Remove prerequisite edge"
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                          </div>
-
-                          <div className="flex gap-1.5 mt-2">
-                            <select
-                              value={newPrereqId}
-                              onChange={(e) => setNewPrereqId(e.target.value)}
-                              className="flex-1 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
-                            >
-                              <option value="">Add prerequisite node...</option>
-                              {graph.nodes
-                                .filter((n) => n.id !== selectedNode.id)
-                                .map((n) => (
-                                  <option key={n.id} value={n.id}>
-                                    {n.origin === "subconcept" ? "[SUB] " : "[IAI] "}{n.label}
-                                  </option>
-                                ))}
-                            </select>
-                            <button
-                              onClick={handleAddPrerequisiteEdge}
-                              className="px-2.5 py-1 rounded bg-slate-800 text-white text-xs font-semibold"
-                            >
-                              Link
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="border-t border-slate-200 pt-3">
-                          <div className="text-[11px] font-bold uppercase text-slate-500 mb-1.5">
-                            Unlocks Downstream Concepts
-                          </div>
-                          <div className="space-y-1">
-                            {graph.edges
-                              .filter((e) => e.source === selectedNode.id)
-                              .map((e) => {
-                                const tgt = graph.nodes.find((n) => n.id === e.target);
-                                if (!tgt) return null;
-                                return (
-                                  <button
-                                    key={e.target}
-                                    onClick={() => setSelectedNodeId(tgt.id)}
-                                    className="w-full text-left px-2.5 py-1.5 rounded bg-emerald-50/60 border border-emerald-200 text-xs font-medium text-emerald-900 hover:bg-emerald-50"
-                                  >
-                                    → {tgt.label}
-                                  </button>
-                                );
-                              })}
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="space-y-3">
-                        <h3 className="text-sm font-bold">Edit Concept Node</h3>
-                        <div>
-                          <label className="block text-xs font-semibold mb-1">Provenance Classification</label>
-                          <select
-                            value={editDraft.origin || "iai"}
-                            onChange={(e) => setEditDraft({ ...editDraft, origin: e.target.value })}
-                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
-                          >
-                            <option value="iai">Official IAI Outcome</option>
-                            <option value="subconcept">Supporting Subconcept</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold mb-1">Concept Label</label>
-                          <input
-                            value={editDraft.label}
-                            onChange={(e) => setEditDraft({ ...editDraft, label: e.target.value })}
-                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded"
-                          />
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-xs font-semibold mb-1">Module</label>
-                            <input
-                              value={editDraft.module}
-                              onChange={(e) => setEditDraft({ ...editDraft, module: e.target.value })}
-                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-semibold mb-1">Bloom Level</label>
-                            <select
-                              value={editDraft.bloom}
-                              onChange={(e) => setEditDraft({ ...editDraft, bloom: e.target.value })}
-                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white"
-                            >
-                              {Object.keys(BLOOM_COLORS).map((b) => (
-                                <option key={b} value={b}>{b}</option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold mb-1">Learning Outcome Description</label>
-                          <textarea
-                            rows={4}
-                            value={editDraft.description}
-                            onChange={(e) => setEditDraft({ ...editDraft, description: e.target.value })}
-                            className="w-full p-2 text-xs border border-slate-300 rounded"
-                          />
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={handleSaveNodeEdit}
-                            className="flex-1 py-1.5 rounded bg-indigo-600 text-white text-xs font-semibold"
-                          >
-                            Save Changes
-                          </button>
-                          <button
-                            onClick={() => setIsEditingNode(false)}
-                            className="py-1.5 px-3 rounded border border-slate-300 text-xs font-semibold"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="p-4 overflow-y-auto space-y-4 flex-1">
-                    {selectedNodeOerMatches.length > 0 ? (
-                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-                            ✓ Matched OER Textbook Passage
-                          </span>
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-emerald-200 text-emerald-800">
-                            {selectedNodeOerMatches[0].license}
-                          </span>
-                        </div>
-                        <div className="text-xs font-bold text-emerald-950">
-                          {selectedNodeOerMatches[0].title}
-                        </div>
-                        <p className="text-[11px] text-emerald-900 leading-relaxed line-clamp-3">
-                          “{selectedNodeOerMatches[0].excerpt}”
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-amber-900">
-                          No OER textbook section matched <strong>{selectedNode.label}</strong> yet.
-                        </span>
-                        <button
-                          onClick={() => setActiveTab("identify")}
-                          className="shrink-0 px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold"
-                        >
-                          Add OER Text
-                        </button>
-                      </div>
-                    )}
-
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
-                          1. Source-Grounded Activity Builder
-                        </span>
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600">
-                          Bloom: {selectedNode.bloom}
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {[
-                          { id: "exit_ticket", label: "3-Min Exit Ticket" },
-                          { id: "worked_problems", label: "Problem Set + Key" },
-                          { id: "group_activity", label: "Think-Pair-Share Lab" },
-                          { id: "lms_quiz", label: "Canvas Quiz Bank" }
-                        ].map((opt) => (
-                          <button
-                            key={opt.id}
-                            onClick={() => {
-                              setOerActivityType(opt.id);
-                              handleGenerateOerClassroomMaterial(opt.id);
-                            }}
-                            className={
-                              "px-2 py-1.5 rounded-md text-[11px] font-semibold border text-left transition " +
-                              (oerActivityType === opt.id
-                                ? "bg-indigo-600 text-white border-indigo-600"
-                                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100")
-                            }
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div>
-                        <input
-                          type="text"
-                          value={oerCustomNotes}
-                          onChange={(e) => setOerCustomNotes(e.target.value)}
-                          placeholder="Optional context (e.g. 'use OpenStax notation' or 'no calculators')..."
-                          className="w-full px-2.5 py-1.5 text-[11px] border border-slate-300 rounded-md bg-white focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
-
-                      <div className="flex gap-1.5">
-                        <button
-                          onClick={() => handleGenerateOerClassroomMaterial()}
-                          disabled={isGeneratingOerActivity}
-                          className="flex-1 py-1.5 px-2.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition"
-                        >
-                          {isGeneratingOerActivity ? "Drafting Activity..." : apiKey ? "Generate with Gemini AI" : "Refresh Template"}
-                        </button>
-                        <button
-                          onClick={() => {
-                            navigator.clipboard.writeText(oerClassroomOutput);
-                            setCopiedOerActivity(true);
-                          }}
-                          className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold"
-                        >
-                          {copiedOerActivity ? "Copied!" : "Copy"}
-                        </button>
-                      </div>
-
-                      <textarea
-                        rows={8}
-                        value={oerClassroomOutput}
-                        onChange={(e) => setOerClassroomOutput(e.target.value)}
-                        className="w-full p-2.5 text-[11px] font-mono bg-white border border-slate-300 rounded-lg leading-relaxed focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-
-                    <div className="border-t border-slate-200 pt-3 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                          2. Interactive Concept Sandbox
-                        </span>
-                        <button
-                          onClick={handleGenerateCustomSim}
-                          disabled={isGeneratingSim}
-                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-semibold"
-                        >
-                          {isGeneratingSim ? "Building..." : apiKey ? "AI Custom Sim" : "Reset Sandbox"}
-                        </button>
-                      </div>
-
-                      <iframe
-                        title="OER Concept Sandbox"
-                        sandbox="allow-scripts"
-                        srcDoc={simHtml}
-                        className="w-full h-72 border border-slate-300 rounded-lg bg-white"
-                      />
-
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          onClick={() => {
-                            const blob = new Blob([simHtml], { type: "text/html" });
-                            const a = document.createElement("a");
-                            a.href = URL.createObjectURL(blob);
-                            a.download = selectedNode.id + "-sandbox.html";
-                            a.click();
-                          }}
-                          className="py-1.5 px-2 rounded-md bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-semibold"
-                        >
-                          Download HTML File
-                        </button>
-                        <button
-                          onClick={() => {
-                            const iframeCode = '<iframe srcdoc="' + simHtml.replace(/"/g, "&quot;") + '" width="100%" height="360" style="border:1px solid #cbd5e1;border-radius:8px;"></iframe>';
-                            navigator.clipboard.writeText(iframeCode);
-                            setCopiedEmbed(true);
-                          }}
-                          className="py-1.5 px-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-semibold"
-                        >
-                          {copiedEmbed ? "Embed Copied!" : "Copy LMS Embed"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </aside>
-            )}
-          </div>
-
-          {(showWelcomeModal || showApiModal) && (
-            <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
-                      IAI
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                        {showWelcomeModal && !showApiModal ? "Welcome • Quick Setup" : "Gemini API Configuration"}
-                      </span>
-                      <h3 className="text-lg font-bold text-slate-900 leading-snug">
-                        Connect Your Free Gemini API Key
-                      </h3>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => {
-                      if (showWelcomeModal) handleDismissWelcome();
-                      setShowApiModal(false);
-                    }}
-                    className="text-slate-400 hover:text-slate-700 font-bold text-lg leading-none"
-                    title="Close"
-                  >
-                    ×
-                  </button>
-                </div>
-
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  To keep this tool 100% free with no server logins, AI extraction runs directly in your browser using your own free Google Gemini API key (no credit card required).
-                </p>
-
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
-                  <span className="text-base leading-none mt-0.5">⚠️</span>
-                  <div>
-                    <div className="font-bold">Use a Personal @gmail.com Account</div>
-                    <p className="mt-0.5 text-amber-900 leading-relaxed">
-                      Do <strong>not</strong> use a college or institutional (<code className="bg-amber-100 px-1 rounded">.edu</code>) Google login—campus Workspace accounts usually block Google AI Studio’s free tier. Sign in with a personal <strong>@gmail.com</strong> account instead.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-                  <div className="flex items-start gap-3">
-                    <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      1
-                    </span>
-                    <div className="text-xs text-slate-700">
-                      <div className="font-bold text-slate-900">Open Google AI Studio with a Personal Gmail</div>
-                      <a
-                        href={AI_STUDIO_KEY_URL}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 mt-1.5 px-3 py-1.5 rounded-md bg-white border border-indigo-300 text-indigo-700 hover:bg-indigo-50 font-semibold"
-                      >
-                        Get Free API Key at aistudio.google.com ↗
-                      </a>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-3">
-                    <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      2
-                    </span>
-                    <div className="text-xs text-slate-700">
-                      <div className="font-bold text-slate-900">Create Key & Tap the “Copy” Button</div>
-                      <p className="mt-0.5 text-slate-600">Click <strong>Create API key</strong>, then tap the <strong>Copy</strong> icon to copy the full 53-character key.</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-3">
-                    <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      3
-                    </span>
-                    <div className="text-xs text-slate-700 flex-1">
-                      <div className="font-bold text-slate-900 mb-1.5">Paste & Test Your Key Below</div>
-                      <div className="flex gap-1.5">
-                        <input
-                          type="text"
-                          name="gemini_api_key_token"
-                          autoComplete="off"
-                          autoCorrect="off"
-                          autoCapitalize="off"
-                          spellCheck="false"
-                          value={apiKeyDraft}
-                          onChange={(e) => { setApiKeyDraft(e.target.value); setKeyTestStatus({ state: "idle", message: "" }); }}
-                          placeholder="Paste AQ.Ab8RN... key here"
-                          className="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono bg-white focus:outline-none focus:border-indigo-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleTestApiKey}
-                          disabled={!apiKeyDraft.trim() || keyTestStatus.state === "testing"}
-                          className="px-3 py-2 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-50 text-indigo-700 text-xs font-semibold shrink-0"
-                        >
-                          {keyTestStatus.state === "testing" ? "Testing..." : "Test Key"}
-                        </button>
-                      </div>
-                      {keyTestStatus.message && (
-                        <div
-                          className={
-                            "mt-2 p-2 rounded-md text-[11px] break-words " +
-                            (keyTestStatus.state === "ok"
-                              ? "bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold"
-                              : keyTestStatus.state === "error"
-                              ? "bg-rose-50 border border-rose-200 text-rose-800"
-                              : "bg-slate-100 text-slate-700")
-                          }
-                        >
-                          {keyTestStatus.message}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
-                  {apiKey && (
-                    <button
-                      onClick={() => handleSaveApiKey("")}
-                      className="px-3 py-2 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold mr-auto"
-                    >
-                      Remove Saved Key
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      if (showWelcomeModal) handleDismissWelcome();
-                      setShowApiModal(false);
-                    }}
-                    className="px-3.5 py-2 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold"
-                  >
-                    {showWelcomeModal && !showApiModal ? "Continue in Offline Local Mode" : "Cancel"}
-                  </button>
-                  <button
-                    onClick={() => handleSaveApiKey(apiKeyDraft)}
-                    disabled={!apiKeyDraft.trim()}
-                    className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
-                  >
-                    Save & Enable Live AI
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {showAddNodeModal && (
-            <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-3">
-                <h3 className="text-base font-bold">Add Concept or Subconcept Node</h3>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Node Classification</label>
-                  <select
-                    value={newNodeForm.origin}
-                    onChange={(e) => setNewNodeForm({ ...newNodeForm, origin: e.target.value })}
-                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded bg-white"
-                  >
-                    <option value="subconcept">Supporting Subconcept (Scaffolding Step)</option>
-                    <option value="iai">Official IAI Statewide Outcome</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Concept Name</label>
-                  <input
-                    value={newNodeForm.label}
-                    onChange={(e) => setNewNodeForm({ ...newNodeForm, label: e.target.value })}
-                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded"
-                    placeholder="e.g., L'Hopital's Rule"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Module</label>
-                    <input
-                      value={newNodeForm.module}
-                      onChange={(e) => setNewNodeForm({ ...newNodeForm, module: e.target.value })}
-                      className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold mb-1">Bloom Level</label>
-                    <select
-                      value={newNodeForm.bloom}
-                      onChange={(e) => setNewNodeForm({ ...newNodeForm, bloom: e.target.value })}
-                      className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded bg-white"
-                    >
-                      {Object.keys(BLOOM_COLORS).map((b) => (
-                        <option key={b} value={b}>{b}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Prerequisite Node (Optional)</label>
-                  <select
-                    value={newNodeForm.prereqId}
-                    onChange={(e) => setNewNodeForm({ ...newNodeForm, prereqId: e.target.value })}
-                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded bg-white"
-                  >
-                    <option value="">None (Root Concept)</option>
-                    {graph.nodes.map((n) => (
-                      <option key={n.id} value={n.id}>{n.label}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Learning Outcome Description</label>
-                  <textarea
-                    rows={3}
-                    value={newNodeForm.description}
-                    onChange={(e) => setNewNodeForm({ ...newNodeForm, description: e.target.value })}
-                    className="w-full p-2 text-xs border border-slate-300 rounded"
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    onClick={() => setShowAddNodeModal(false)}
-                    className="px-3 py-1.5 rounded border border-slate-300 text-xs font-semibold"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleAddNewNode}
-                    className="px-4 py-1.5 rounded bg-emerald-600 text-white text-xs font-semibold"
-                  >
-                    Add to Graph
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {showExportModal && (
-            <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
-              <div className="bg-white rounded-xl max-w-3xl w-full p-5 shadow-xl flex flex-col max-h-[88vh]">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Build & Export OER Course Package</h3>
-                    <p className="text-xs text-slate-500">Export your complete CC-licensed OER course bundle, Pressbooks XML shell, Canvas LMS manifest, or W3C SKOS linked data.</p>
-                  </div>
-                  <button onClick={() => setShowExportModal(false)} className="text-slate-400 hover:text-slate-700 font-bold text-lg">
-                    ×
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5 py-3 border-b border-slate-200">
-                  {Object.entries(EXPORT_METADATA).map(([id, meta]) => (
-                    <button
-                      key={id}
-                      onClick={() => { setExportTab(id); setCopiedExport(false); }}
-                      className={
-                        "px-3 py-1.5 rounded-md text-xs font-semibold border transition " +
-                        (exportTab === id
-                          ? "bg-indigo-600 text-white border-indigo-600"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100")
-                      }
-                    >
-                      {meta.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="mt-3 p-3.5 rounded-lg bg-indigo-50/80 border border-indigo-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-indigo-950">How to Use {currentExportMeta.label}</span>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200">
-                      Best for: {currentExportMeta.audience}
-                    </span>
-                  </div>
-                  <p className="text-indigo-900 leading-relaxed">{currentExportMeta.howToUse}</p>
-                </div>
-
-                <pre className="flex-1 overflow-auto bg-slate-900 text-slate-100 p-4 rounded-lg text-xs font-mono my-3 leading-relaxed">
-                  {exportContent}
-                </pre>
-
-                <div className="flex justify-end gap-2">
-                  <button
-                    onClick={handleDownloadExport}
-                    className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold"
-                  >
-                    Download File
-                  </button>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(exportContent);
-                      setCopiedExport(true);
-                    }}
-                    className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
-                  >
-                    {copiedExport ? "Copied to Clipboard!" : "Copy Code"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    const root = ReactDOM.createRoot(document.getElementById("root"));
-    root.render(<App/>);
-  </script>
-</body>
-</html>
+                        <p className="text-xs text-slate-800
