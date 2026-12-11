@@ -104,7 +104,14 @@
             const key = (ch.sourceTitle || "") + "::" + ch.chapterTitle;
             if (!seen.has(key)) {
               seen.add(key);
-              chapters.push(ch);
+              // Pull excerpt from matching OER source chapter if available
+              let excerpt = ch.excerpt || "";
+              if (!excerpt && Array.isArray(oerSources)) {
+                const srcObj = oerSources.find((s) => s.title === ch.sourceTitle);
+                const fullCh = srcObj?.chapters?.find((c) => c.title === ch.chapterTitle);
+                excerpt = fullCh?.excerpt || srcObj?.notes?.slice(0, 450) || "";
+              }
+              chapters.push({ ...ch, excerpt });
             }
           });
         }
@@ -114,7 +121,65 @@
         ? mod.oerReadings
         : (oerSources || []).map((s) => s.title + " (" + (s.license || "CC BY") + ")");
 
-      return { mappedNodes, chapters, readings };
+      const rawExcerpts = chapters
+        .map((c) => "[" + c.chapterTitle + "]: " + (c.excerpt || ""))
+        .filter((t) => t.length > 10)
+        .join("\n\n");
+
+      const fallbackSourceNotes = (oerSources || [])
+        .map((s) => s.title + ": " + (s.notes || "").slice(0, 400))
+        .join("\n");
+
+      return {
+        mappedNodes,
+        chapters,
+        readings,
+        oerTextSnippet: (rawExcerpts || fallbackSourceNotes || "Aligned OER module readings.").slice(0, 1400)
+      };
+    }
+
+    function buildScenarioTextForFormat(formatLabel, mod, targetMlos, oerRef, oerSnippet, courseCode) {
+      const topicList = targetMlos.map((m) => m.label).join(", ");
+      const excerptPreview = oerSnippet
+        ? "Grounded in OER excerpt (" + oerRef + "): \"" + oerSnippet.replace(/\s+/g, " ").slice(0, 240).trim() + "...\""
+        : "Grounded in " + oerRef + ".";
+
+      if (formatLabel.includes("Data Analysis") || formatLabel.includes("Modeling")) {
+        return (
+          "MEMORANDUM — TO: Student Analyst | FROM: Lead Researcher / Policy Team | SUBJECT: Empirical Modeling & Decision Brief on " + mod.title + "\n\n" +
+          "Scenario & Dataset Context: Your team has been provided an empirical dataset and baseline model parameters drawn from " + oerRef +
+          " covering " + topicList + ". Preliminary stakeholder estimates contain conflicting assumptions about boundary behavior and rate of change. " +
+          "Using quantitative methods from " + courseCode + ", you must test competing hypotheses, model the underlying relationship, quantify uncertainty/error bounds, and recommend an evidence-based action.\n\n" +
+          excerptPreview
+        );
+      }
+
+      if (formatLabel.includes("Interactive Simulation") || formatLabel.includes("Virtual Lab")) {
+        return (
+          "VIRTUAL LABORATORY SCENARIO — Investigation: Exploring " + mod.title + " via OER-Driven Parameter Modeling\n\n" +
+          "Scenario & Experimental Context: In this virtual lab anchored to " + oerRef + ", students manipulate key system variables governing " +
+          topicList + " to observe real-time changes in system behavior. Students formulate a testable prediction before running three controlled trials, " +
+          "record quantitative observations across low, nominal, and extreme parameter regimes, and reconcile discrepancies between theoretical OER equations and simulated outputs.\n\n" +
+          excerptPreview
+        );
+      }
+
+      if (formatLabel.includes("Case Study")) {
+        return (
+          "CASE SCENARIO — Applied Field Investigation in " + mod.title + "\n\n" +
+          "Scenario Context: Practitioners working on a real-world problem involving " + topicList +
+          " encounter an ambiguous case where standard textbook assumptions break down. Drawing directly on principles from " + oerRef +
+          ", students diagnose the root mechanisms, evaluate two competing interventions, and justify a defensible solution.\n\n" +
+          excerptPreview
+        );
+      }
+
+      return (
+        "SCENARIO & CONTEXT — " + mod.title + "\n\n" +
+        "Context: Working from " + oerRef + " and our class inquiry (" + (mod.activeLearning || "guided workshop") +
+        "), students examine a concrete problem involving " + topicList + ", test key assumptions, and produce an evidence-backed artifact.\n\n" +
+        excerptPreview
+      );
     }
 
     function buildLocalAssessmentBundle(mod, selectedMlos, oerCtx, config, courseCode, courseTitle) {
@@ -172,7 +237,16 @@
 
       let assignment = null;
       if (config.includeAssignment) {
-        const formatLabel = config.assignmentFormat || "Applied Case Study / Lab";
+        const formatLabel = config.assignmentFormat || "Data Analysis / Modeling Memo";
+        const scenarioText = buildScenarioTextForFormat(
+          formatLabel,
+          mod,
+          targetMlos,
+          oerRef,
+          oerCtx.oerTextSnippet,
+          courseCode
+        ) + (customNote ? "\n\nFaculty Customization Note: " + customNote : "");
+
         assignment = {
           title: "Module " + mod.moduleNumber + " " + formatLabel + ": " + mod.title,
           format: formatLabel,
@@ -181,13 +255,44 @@
             "Building directly on our Module " + mod.moduleNumber + " active learning activity (" +
             (mod.activeLearning || "collaborative problem-solving workshop") + ") and " + oerRef +
             ", students demonstrate mastery of " + targetMlos.map((m) => m.label).join(", ") + "." + customSuffix,
+          scenario: scenarioText,
           instructions: [
             "Preparation & OER Synthesis: Review " + oerRef + " and summarize the core principles governing " + targetMlos.map((m) => m.label).join(" and ") + ".",
-            "Core Applied Task: Complete the structured investigation modeled on our class activity (" + (mod.activeLearning || "guided inquiry lab") + "), documenting each analytical step.",
-            "Transfer & Justification: Address an unfamiliar edge case or counterargument, explicitly linking your justification to the module's learning outcomes.",
-            "Metacognitive Check: Include a 150-word reflection addressing the module's diagnostic prompt (" + (mod.formativeCheck || "key conceptual takeaway") + ")."
+            "Analyze the Scenario & Data: Examine the scenario and parameters provided above, identifying key assumptions, variables, and constraints.",
+            "Core Applied Task: Execute the modeling, analysis, or investigation modeled on our class activity (" + (mod.activeLearning || "guided inquiry lab") + "), showing all supporting evidence.",
+            "Decision / Reflection Check: Conclude with an executive takeaway or 150-word reflection addressing the module's diagnostic prompt (" + (mod.formativeCheck || "key conceptual takeaway") + ")."
           ],
-          deliverableSpec: "Submit a structured report, worked solution set, or annotated artifact (PDF/DOCX or LMS text entry) citing specific OER sections."
+          deliverableSpec: "Submit a structured memo, worked model, or annotated report (PDF/DOCX or LMS text entry) citing specific OER sections."
+        };
+      }
+
+      let simulation = null;
+      if (config.includeSimulation) {
+        const topicSummary = targetMlos.map((m) => m.label).join(", ");
+        const excerptClean = (oerCtx.oerTextSnippet || "").replace(/\s+/g, " ").slice(0, 320).trim();
+        simulation = {
+          title: "Interactive Virtual Lab: " + mod.title + " Explorer",
+          oerAnchor: oerRef,
+          oerExcerpt: excerptClean || "Grounded in " + oerRef + " (" + topicSummary + ").",
+          conceptGoal:
+            "Enable students to interactively manipulate key variables in " + topicSummary +
+            " and visualize real-time quantitative and conceptual relationships described in " + oerRef + ".",
+          variables: targetMlos.map((mlo, idx) => ({
+            name: "Parameter " + (idx + 1) + " (" + mlo.label + ")",
+            controlType: "Slider / Numeric Input",
+            range: "Low (0.5x) — Nominal (1.0x) — High (2.0x)",
+            effect: "Modulates " + mlo.label.toLowerCase() + " behavior in real time."
+          })),
+          inquiryTasks: [
+            "Baseline Prediction: Set all controls to nominal values from " + oerRef + " and predict the equilibrium/output state before running the simulation.",
+            "Single-Variable Perturbation: Double Parameter 1 while holding other variables constant; record how the plotted curve or system state responds.",
+            "Boundary / Edge-Case Stress Test: Push parameters to extreme values and explain why the OER model behaves or breaks down under those conditions."
+          ],
+          builderPrompt:
+            "Build an interactive HTML/JavaScript virtual lab simulation for college " + courseCode + " (" + courseTitle + ") on \"" + mod.title + "\". " +
+            "Anchor the simulation in this OER text from " + oerRef + ": \"" + excerptClean + "\". " +
+            "Include interactive sliders for " + topicSummary + ", a live dynamic chart/canvas visualization, a data table logging student trials, and 3 built-in guided inquiry checkpoints." +
+            (customNote ? " Additional faculty instructions: " + customNote : "")
         };
       }
 
@@ -216,6 +321,7 @@
         config,
         quizItems,
         assignment,
+        simulation,
         rubric
       };
     }
@@ -262,7 +368,7 @@
               '    <item ident="' + ident + '" title="' + escapeXml("M" + b.moduleNumber + " Q" + (idx + 1) + " [" + q.bloom + "]") + '">\n' +
               '      <itemmetadata><qtimetadata><qtimetadatafield><fieldlabel>question_type</fieldlabel><fieldentry>essay_question</fieldentry></qtimetadatafield><qtimetadatafield><fieldlabel>points_possible</fieldlabel><fieldentry>' + (q.points || 5) + "</fieldentry></qtimetadatafield></qtimetadata></itemmetadata>\n" +
               "      <presentation>\n" +
-              '        <material><mattext texttype="text/plain">' + escapeXml(q.prompt) + "</mattext></material>\n" +
+              '        <material><mattext texttype="text/plain">' + escapeXml(q.prompt) + "</mattext></material>\n' +
               '        <response_str ident="response1" rcardinality="Single"><render_fib/></response_str>\n' +
               "      </presentation>\n" +
               '      <itemfeedback ident="general_fb"><flow_mat><material><mattext texttype="text/plain">' + escapeXml(q.rationale || "") + "</mattext></material></flow_mat></itemfeedback>\n" +
@@ -286,7 +392,7 @@
 
     function buildMarkdownPacket(courseCode, courseTitle, bundles) {
       const lines = [
-        "# " + courseCode + ": " + courseTitle + " — Aligned Assessment & Rubric Packet",
+        "# " + courseCode + ": " + courseTitle + " — Aligned Assessment, Simulation & Rubric Packet",
         "_Generated via IAI OER Course-Building Studio_",
         ""
       ];
@@ -316,8 +422,13 @@
           lines.push("### 2. Authentic Assignment: " + b.assignment.title + " (" + b.assignment.points + " pts)");
           lines.push("**Format:** " + b.assignment.format);
           lines.push("");
-          lines.push(b.assignment.overview);
+          lines.push("**Overview:** " + b.assignment.overview);
           lines.push("");
+          if (b.assignment.scenario) {
+            lines.push("**Scenario, Dataset & Context:**");
+            lines.push("> " + b.assignment.scenario.replace(/\n+/g, "\n> "));
+            lines.push("");
+          }
           lines.push("**Student Instructions:**");
           (b.assignment.instructions || []).forEach((step, i) => lines.push((i + 1) + ". " + step));
           lines.push("");
@@ -325,8 +436,21 @@
           lines.push("");
         }
 
+        if (b.simulation) {
+          lines.push("### 3. Interactive Simulation & Virtual Lab: " + b.simulation.title);
+          lines.push("- **OER Anchor:** " + b.simulation.oerAnchor);
+          lines.push("- **Conceptual Goal:** " + b.simulation.conceptGoal);
+          lines.push("- **Manipulable Variables:**");
+          (b.simulation.variables || []).forEach((v) => {
+            lines.push("  - **" + v.name + "** (" + v.controlType + ", " + v.range + "): " + v.effect);
+          });
+          lines.push("- **Guided Inquiry Tasks:**");
+          (b.simulation.inquiryTasks || []).forEach((t, i) => lines.push("  " + (i + 1) + ". " + t));
+          lines.push("");
+        }
+
         if (b.rubric?.rows?.length) {
-          lines.push("### 3. Analytic Grading Rubric: " + b.rubric.title);
+          lines.push("### 4. Analytic Grading Rubric: " + b.rubric.title);
           lines.push("| Criterion & Outcome | Pts | Exemplary | Proficient | Developing | Beginning |");
           lines.push("|---|---|---|---|---|---|");
           b.rubric.rows.forEach((r) => {
@@ -358,19 +482,21 @@
 
     function AssessmentsStudioPage() {
       const studio = window.useStudioWorkspace(820);
-      const [viewMode, setViewMode] = useState("module"); // "module" | "matrix"
+      const [viewMode, setViewMode] = useState("module");
       const [selectedModNum, setSelectedModNum] = useState(1);
       const [moduleAssessments, setModuleAssessments] = useState(() => readLatestStorageSnapshot().moduleAssessments || {});
       const [isGenerating, setIsGenerating] = useState(false);
-      const [activeDeliverableTab, setActiveDeliverableTab] = useState("all"); // "all" | "quiz" | "assignment" | "rubric"
+      const [activeDeliverableTab, setActiveDeliverableTab] = useState("all"); // "all" | "quiz" | "assignment" | "simulation" | "rubric"
+      const [copiedPrompt, setCopiedPrompt] = useState(false);
 
-      // Faculty customization controls for the active module
+      // Faculty customization controls
       const [selectedOutcomeIds, setSelectedOutcomeIds] = useState([]);
       const [includeQuiz, setIncludeQuiz] = useState(true);
       const [quizCount, setQuizCount] = useState(4);
-      const [quizStyle, setQuizStyle] = useState("mixed"); // "mcq" | "short_answer" | "mixed"
+      const [quizStyle, setQuizStyle] = useState("mixed");
       const [includeAssignment, setIncludeAssignment] = useState(true);
-      const [assignmentFormat, setAssignmentFormat] = useState("Applied Case Study / Lab");
+      const [assignmentFormat, setAssignmentFormat] = useState("Data Analysis / Modeling Memo");
+      const [includeSimulation, setIncludeSimulation] = useState(true);
       const [includeRubric, setIncludeRubric] = useState(true);
       const [customInstructions, setCustomInstructions] = useState("");
 
@@ -385,7 +511,6 @@
         [studio.nodeOerAuditMap, latestSnapshot.aiAuditMap, studio.aiAuditMap]
       );
 
-      // Jump to the module containing assessTargetId if user clicked a concept badge in Stage 1 or 2
       useEffect(() => {
         if (!modules.length) return;
         if (studio.assessTargetId) {
@@ -411,11 +536,10 @@
       );
 
       const activeOerCtx = useMemo(
-        () => (activeModule ? getModuleOerContext(activeModule, studio.graph.nodes, activeOerSources, mergedAuditMap) : { mappedNodes: [], chapters: [], readings: [] }),
+        () => (activeModule ? getModuleOerContext(activeModule, studio.graph.nodes, activeOerSources, mergedAuditMap) : { mappedNodes: [], chapters: [], readings: [], oerTextSnippet: "" }),
         [activeModule, studio.graph.nodes, activeOerSources, mergedAuditMap]
       );
 
-      // Select all outcomes of the newly selected module by default & restore saved custom instructions if present
       useEffect(() => {
         if (!activeModule) return;
         setSelectedOutcomeIds(activeMlos.map((m) => m.id));
@@ -425,6 +549,7 @@
           if (existing.config.assignmentFormat) setAssignmentFormat(existing.config.assignmentFormat);
           if (existing.config.quizStyle) setQuizStyle(existing.config.quizStyle);
           if (existing.config.quizCount) setQuizCount(existing.config.quizCount);
+          if (typeof existing.config.includeSimulation === "boolean") setIncludeSimulation(existing.config.includeSimulation);
         } else {
           setCustomInstructions("");
         }
@@ -451,6 +576,7 @@
           quizStyle,
           includeAssignment,
           assignmentFormat,
+          includeSimulation,
           includeRubric,
           customInstructions
         };
@@ -465,19 +591,18 @@
               targetMlos.map((m) => "- [" + m.bloom + "] " + m.label + ": " + m.statement).join("\n") + "\n" +
               "Planned Active Learning Activity: " + (activeModule.activeLearning || "N/A") + "\n" +
               "Planned Formative Check: " + (activeModule.formativeCheck || "N/A") + "\n" +
-              "Aligned OER Chapters/Sources: " +
-              (activeOerCtx.chapters.length
-                ? activeOerCtx.chapters.map((c) => c.chapterTitle + " (" + c.sourceTitle + ")").join("; ")
-                : activeOerCtx.readings.join("; ") || "None") + "\n" +
+              "Aligned OER Chapters & Text Excerpts:\n" + activeOerCtx.oerTextSnippet + "\n" +
               "Faculty Customization Instructions: " + (customInstructions.trim() || "Standard rigorous college level") + "\n\n" +
-              "Generate JSON with:\n" +
+              "Return strict JSON with:\n" +
               "1. quizItems: " + (includeQuiz ? quizCount + " items (style: " + quizStyle + ")" : "[]") +
               ' — each { "type": "mcq|short_answer", "bloom": "...", "alignedOutcome": "...", "points": 2, "prompt": "...", "options": ["A","B","C","D"], "correctIndex": 0, "rationale": "..." }\n' +
-              "2. assignment: " + (includeAssignment ? 'object { "title": "...", "format": "' + assignmentFormat + '", "points": 25, "overview": "...", "instructions": ["step 1", "step 2", ...], "deliverableSpec": "..." }' : "null") + "\n" +
-              "3. rubric: " + (includeRubric ? 'object { "title": "...", "rows": [{ "criterion": "...", "alignedOutcome": "...", "points": 10, "exemplary": "...", "proficient": "...", "developing": "...", "beginning": "..." }] }' : "null");
+              "2. assignment: " + (includeAssignment ? 'object { "title": "...", "format": "' + assignmentFormat + '", "points": 25, "overview": "...", "scenario": "Detailed realistic scenario, dataset parameters, stakeholder memo context, or case narrative that students analyze", "instructions": ["step 1", "step 2", ...], "deliverableSpec": "..." }' : "null") + "\n" +
+              "3. simulation: " + (includeSimulation ? 'object { "title": "...", "oerAnchor": "Exact OER chapter/concept", "oerExcerpt": "Relevant quote/concept from OER", "conceptGoal": "...", "variables": [{ "name": "...", "controlType": "Slider", "range": "...", "effect": "..." }], "inquiryTasks": ["task 1", "task 2", "task 3"], "builderPrompt": "Complete prompt to generate an interactive HTML/JS virtual lab for this OER topic" }' : "null") + "\n" +
+              "4. rubric: " + (includeRubric ? 'object { "title": "...", "rows": [{ "criterion": "...", "alignedOutcome": "...", "points": 10, "exemplary": "...", "proficient": "...", "developing": "...", "beginning": "..." }] }' : "null");
 
             const res = await studio.callGeminiJson(prompt);
-            if (res?.data && (res.data.quizItems || res.data.assignment || res.data.rubric)) {
+            if (res?.data && (res.data.quizItems || res.data.assignment || res.data.simulation || res.data.rubric)) {
+              const localFallback = buildLocalAssessmentBundle(activeModule, targetMlos, activeOerCtx, config, studio.courseCode, studio.courseTitle);
               const bundle = {
                 moduleNumber: activeModule.moduleNumber,
                 moduleTitle: activeModule.title,
@@ -486,7 +611,19 @@
                 quizItems: Array.isArray(res.data.quizItems)
                   ? res.data.quizItems.map((q, i) => ({ id: "q_" + activeModule.moduleNumber + "_" + (i + 1) + "_" + Date.now().toString(36).slice(-3), ...q }))
                   : [],
-                assignment: res.data.assignment || null,
+                assignment: res.data.assignment
+                  ? {
+                      ...localFallback.assignment,
+                      ...res.data.assignment,
+                      scenario: res.data.assignment.scenario || localFallback.assignment?.scenario || ""
+                    }
+                  : null,
+                simulation: res.data.simulation
+                  ? {
+                      ...localFallback.simulation,
+                      ...res.data.simulation
+                    }
+                  : null,
                 rubric: res.data.rubric
                   ? {
                       ...res.data.rubric,
@@ -495,7 +632,7 @@
                   : null
               };
               saveBundleForModule(activeModule.moduleNumber, bundle);
-              studio.setStatusBanner("Generated Gemini assessment & rubric package for Module " + activeModule.moduleNumber + ".");
+              studio.setStatusBanner("Generated Gemini assessment, scenario & virtual lab package for Module " + activeModule.moduleNumber + ".");
               setIsGenerating(false);
               return;
             }
@@ -503,7 +640,7 @@
 
           const localBundle = buildLocalAssessmentBundle(activeModule, targetMlos, activeOerCtx, config, studio.courseCode, studio.courseTitle);
           saveBundleForModule(activeModule.moduleNumber, localBundle);
-          studio.setStatusBanner("Built aligned assessment & rubric package for Module " + activeModule.moduleNumber + ".");
+          studio.setStatusBanner("Built aligned assessment, scenario & virtual lab package for Module " + activeModule.moduleNumber + ".");
         } finally {
           setIsGenerating(false);
         }
@@ -528,9 +665,10 @@
           moduleNumber: activeModule.moduleNumber,
           moduleTitle: activeModule.title,
           updatedAt: new Date().toISOString(),
-          config: { includeQuiz, quizCount, quizStyle, includeAssignment, assignmentFormat, includeRubric, customInstructions },
+          config: { includeQuiz, quizCount, quizStyle, includeAssignment, assignmentFormat, includeSimulation, includeRubric, customInstructions },
           quizItems: [],
           assignment: null,
+          simulation: null,
           rubric: null
         };
         const newItem = {
@@ -586,10 +724,10 @@
               {/* Top Header Bar */}
               <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Stage 4 • Aligned Assessments, Assignments & Rubrics</div>
-                  <h2 className="text-lg font-bold text-slate-900 mt-0.5">Faculty Assessment & Rubric Studio ({studio.courseCode})</h2>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Stage 4 • Aligned Assessments, Virtual Labs & Rubrics</div>
+                  <h2 className="text-lg font-bold text-slate-900 mt-0.5">Faculty Assessment & Virtual Lab Studio ({studio.courseCode})</h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Pulls your Module Plans, Learning Outcomes, Active Learning Activities, Formative Checks, and OER chapters to generate editable, LMS-ready assessments.
+                    Pulls your Module Plans, Learning Outcomes, Active Learning Activities, Formative Checks, and OER text to generate editable assessments, case scenarios, virtual labs, and rubrics.
                   </p>
                 </div>
 
@@ -631,11 +769,9 @@
 
               {viewMode === "matrix" ? (
                 <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900">Course-Wide Assessment & Bloom Alignment Matrix</h3>
-                      <p className="text-xs text-slate-500">Click any module row to open and customize its assessment package.</p>
-                    </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Course-Wide Assessment & Bloom Alignment Matrix</h3>
+                    <p className="text-xs text-slate-500">Click any module row to open and customize its assessment, scenario, virtual lab, and rubric.</p>
                   </div>
 
                   <div className="overflow-x-auto">
@@ -644,9 +780,9 @@
                         <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
                           <th className="py-2.5 px-3">Module</th>
                           <th className="py-2.5 px-3">Learning Outcomes & Bloom</th>
-                          <th className="py-2.5 px-3">Aligned OER</th>
                           <th className="py-2.5 px-3">Quiz / Problems</th>
-                          <th className="py-2.5 px-3">Assignment / Lab</th>
+                          <th className="py-2.5 px-3">Assignment / Scenario</th>
+                          <th className="py-2.5 px-3">Virtual Lab / Sim</th>
                           <th className="py-2.5 px-3">Rubric</th>
                           <th className="py-2.5 px-3 text-right">Action</th>
                         </tr>
@@ -655,7 +791,6 @@
                         {modules.map((m) => {
                           const b = moduleAssessments[m.moduleNumber];
                           const mlos = getNormalizedMLOs(m, studio.graph.nodes);
-                          const oerCtx = getModuleOerContext(m, studio.graph.nodes, activeOerSources, mergedAuditMap);
                           return (
                             <tr key={m.moduleNumber} className="hover:bg-slate-50">
                               <td className="py-3 px-3 align-top">
@@ -671,11 +806,6 @@
                                   </div>
                                 ))}
                               </td>
-                              <td className="py-3 px-3 align-top text-[11px] text-slate-600">
-                                {oerCtx.chapters.length
-                                  ? oerCtx.chapters.map((c) => c.chapterTitle).join(", ")
-                                  : (oerCtx.readings[0] || "—")}
-                              </td>
                               <td className="py-3 px-3 align-top">
                                 {b?.quizItems?.length ? (
                                   <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
@@ -689,6 +819,15 @@
                                 {b?.assignment ? (
                                   <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold text-[11px]">
                                     {b.assignment.format}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3 align-top">
+                                {b?.simulation ? (
+                                  <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-semibold text-[11px]">
+                                    OER Virtual Lab
                                   </span>
                                 ) : (
                                   <span className="text-slate-400">—</span>
@@ -762,11 +901,11 @@
                     </div>
                   </div>
 
-                  {/* Right Main Workspace: Upstream Context + Customizer + Generated Deliverables */}
+                  {/* Right Main Workspace */}
                   <div className="lg:col-span-9 space-y-5">
                     {activeModule && (
                       <>
-                        {/* 1. Upstream Module Context Card */}
+                        {/* 1. Upstream Module Context & Configurator */}
                         <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
                           <div className="flex items-start justify-between flex-wrap gap-2 border-b border-slate-100 pb-3">
                             <div>
@@ -859,21 +998,21 @@
                           {/* Faculty Flexibility & Pedagogy Configurator */}
                           <div className="border-t border-slate-200 pt-4 space-y-3">
                             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                              Configure Assessment Deliverables & Faculty Pedagogy
+                              Configure Assessment Deliverables, Scenarios & Virtual Labs
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                               <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
                                 <label className="flex items-center gap-2 font-bold text-slate-900 cursor-pointer">
                                   <input type="checkbox" checked={includeQuiz} onChange={(e) => setIncludeQuiz(e.target.checked)} className="rounded text-indigo-600" />
                                   Quiz / Problem Set
                                 </label>
                                 {includeQuiz && (
-                                  <div className="flex items-center gap-2 pt-1">
-                                    <select value={quizStyle} onChange={(e) => setQuizStyle(e.target.value)} className="flex-1 px-2 py-1 border border-slate-300 rounded bg-white text-[11px]">
+                                  <div className="flex items-center gap-1.5 pt-1">
+                                    <select value={quizStyle} onChange={(e) => setQuizStyle(e.target.value)} className="flex-1 min-w-0 px-2 py-1 border border-slate-300 rounded bg-white text-[11px]">
                                       <option value="mixed">Mixed (MCQ + Worked)</option>
-                                      <option value="mcq">Multiple Choice Only</option>
-                                      <option value="short_answer">Worked / Short Answer</option>
+                                      <option value="mcq">MCQ Only</option>
+                                      <option value="short_answer">Worked / Short</option>
                                     </select>
                                     <input
                                       type="number"
@@ -881,7 +1020,7 @@
                                       max="12"
                                       value={quizCount}
                                       onChange={(e) => setQuizCount(e.target.value)}
-                                      className="w-14 px-2 py-1 border border-slate-300 rounded bg-white text-[11px] font-bold"
+                                      className="w-12 px-1.5 py-1 border border-slate-300 rounded bg-white text-[11px] font-bold"
                                       title="Number of questions"
                                     />
                                   </div>
@@ -891,25 +1030,37 @@
                               <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
                                 <label className="flex items-center gap-2 font-bold text-slate-900 cursor-pointer">
                                   <input type="checkbox" checked={includeAssignment} onChange={(e) => setIncludeAssignment(e.target.checked)} className="rounded text-indigo-600" />
-                                  Authentic Assignment
+                                  Assignment + Scenario
                                 </label>
                                 {includeAssignment && (
                                   <select value={assignmentFormat} onChange={(e) => setAssignmentFormat(e.target.value)} className="w-full px-2 py-1 border border-slate-300 rounded bg-white text-[11px]">
+                                    <option>Data Analysis / Modeling Memo</option>
                                     <option>Applied Case Study / Lab</option>
                                     <option>Guided Problem-Solving Workshop</option>
                                     <option>Peer-Annotated Reading Synthesis</option>
-                                    <option>Data Analysis / Modeling Memo</option>
                                     <option>Real-World Scenario Brief</option>
                                   </select>
                                 )}
                               </div>
 
+                              <div className="p-3 rounded-lg border border-purple-200 bg-purple-50/40 space-y-2">
+                                <label className="flex items-center gap-2 font-bold text-purple-950 cursor-pointer">
+                                  <input type="checkbox" checked={includeSimulation} onChange={(e) => setIncludeSimulation(e.target.checked)} className="rounded text-purple-600" />
+                                  Interactive Sim / Lab
+                                </label>
+                                <p className="text-[11px] text-purple-900/80 leading-snug">
+                                  Generates an OER-grounded virtual lab spec, parameter sliders & inquiry tasks.
+                                </p>
+                              </div>
+
                               <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2">
                                 <label className="flex items-center gap-2 font-bold text-slate-900 cursor-pointer">
                                   <input type="checkbox" checked={includeRubric} onChange={(e) => setIncludeRubric(e.target.checked)} className="rounded text-indigo-600" />
-                                  Analytic Grading Rubric
+                                  Analytic Rubric
                                 </label>
-                                <p className="text-[11px] text-slate-500">4-level rubric rows mapped directly to selected Module Learning Outcomes.</p>
+                                <p className="text-[11px] text-slate-500 leading-snug">
+                                  4-level rubric grid mapped to selected Module Learning Outcomes.
+                                </p>
                               </div>
                             </div>
 
@@ -921,31 +1072,32 @@
                                 <input
                                   value={customInstructions}
                                   onChange={(e) => setCustomInstructions(e.target.value)}
-                                  placeholder="e.g., Emphasize conceptual reasoning over rote formulas; scaffold for open-book OER exam; include group reflection..."
+                                  placeholder="e.g., Use a municipal water dataset for the modeling memo; include interactive parameter sliders for rate of change..."
                                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                                 />
                               </div>
                               <button
                                 onClick={handleBuildAssessmentPackage}
-                                disabled={isGenerating || (!includeQuiz && !includeAssignment && !includeRubric)}
+                                disabled={isGenerating || (!includeQuiz && !includeAssignment && !includeSimulation && !includeRubric)}
                                 className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-sm shrink-0"
                               >
-                                {isGenerating ? "Building Assessments..." : activeBundle ? "✨ Regenerate Module Package" : "✨ Build Module Assessments"}
+                                {isGenerating ? "Building Package..." : activeBundle ? "✨ Regenerate Module Package" : "✨ Build Module Package"}
                               </button>
                             </div>
                           </div>
                         </div>
 
-                        {/* 2. Generated & Editable Assessment Deliverables */}
+                        {/* 2. Generated & Editable Deliverables */}
                         {activeBundle ? (
                           <div className="space-y-4">
                             {/* Filter & Module Export Bar */}
                             <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 text-xs">
+                              <div className="flex items-center flex-wrap gap-1.5 text-xs">
                                 {[
                                   { id: "all", label: "All Deliverables" },
                                   { id: "quiz", label: "Quiz (" + (activeBundle.quizItems?.length || 0) + ")" },
-                                  { id: "assignment", label: "Assignment" },
+                                  { id: "assignment", label: "Assignment & Scenario" },
+                                  { id: "simulation", label: "Virtual Lab / Sim" },
                                   { id: "rubric", label: "Rubric (" + (activeBundle.rubric?.rows?.length || 0) + ")" }
                                 ].map((tab) => (
                                   <button
@@ -1087,11 +1239,11 @@
                               </div>
                             )}
 
-                            {/* Authentic Assignment Section */}
+                            {/* Authentic Assignment + Concrete Scenario Section */}
                             {(activeDeliverableTab === "all" || activeDeliverableTab === "assignment") && activeBundle.assignment && (
                               <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3 text-xs">
                                 <div className="flex items-center justify-between gap-2">
-                                  <h4 className="text-sm font-bold text-slate-900">2. Authentic Assignment / Lab Prompt</h4>
+                                  <h4 className="text-sm font-bold text-slate-900">2. Authentic Assignment & Scenario Brief (Editable)</h4>
                                   <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold text-[11px]">
                                     {activeBundle.assignment.format} • {activeBundle.assignment.points || 25} pts
                                   </span>
@@ -1123,6 +1275,28 @@
                                   />
                                 </div>
 
+                                {/* Concrete Editable Scenario / Memo / Dataset Box */}
+                                <div className="bg-indigo-50/60 border border-indigo-200 rounded-lg p-3 space-y-1.5">
+                                  <div className="flex items-center justify-between">
+                                    <label className="text-[10px] font-bold uppercase tracking-wider text-indigo-900">
+                                      Scenario, Dataset & Case Context (Student-Facing Prompt — Editable)
+                                    </label>
+                                    <span className="text-[10px] text-indigo-700 font-semibold">Included in .md export</span>
+                                  </div>
+                                  <textarea
+                                    rows={5}
+                                    value={activeBundle.assignment.scenario || ""}
+                                    placeholder="Describe the realistic scenario, dataset parameters, stakeholder memo context, or case narrative..."
+                                    onChange={(e) =>
+                                      saveBundleForModule(activeModule.moduleNumber, {
+                                        ...activeBundle,
+                                        assignment: { ...activeBundle.assignment, scenario: e.target.value }
+                                      })
+                                    }
+                                    className="w-full p-2.5 border border-indigo-200 rounded-md bg-white text-slate-800 leading-relaxed font-normal"
+                                  />
+                                </div>
+
                                 <div className="space-y-1.5">
                                   <label className="block text-[10px] font-bold uppercase text-slate-500">Step-by-Step Student Instructions</label>
                                   {(activeBundle.assignment.instructions || []).map((step, idx) => (
@@ -1146,11 +1320,153 @@
                               </div>
                             )}
 
+                            {/* Interactive Simulation & Virtual Lab Section */}
+                            {(activeDeliverableTab === "all" || activeDeliverableTab === "simulation") && activeBundle.simulation && (
+                              <div className="bg-white border border-purple-200 rounded-xl p-5 shadow-sm space-y-3 text-xs">
+                                <div className="flex items-center justify-between flex-wrap gap-2">
+                                  <div>
+                                    <h4 className="text-sm font-bold text-purple-950">3. Interactive Simulation & Virtual Lab Blueprint (OER-Grounded)</h4>
+                                    <p className="text-[11px] text-slate-500">Anchored to: <span className="font-semibold text-purple-800">{activeBundle.simulation.oerAnchor}</span></p>
+                                  </div>
+                                  <span className="px-2.5 py-0.5 rounded bg-purple-100 text-purple-800 border border-purple-200 font-semibold text-[11px]">
+                                    Interactive Virtual Lab
+                                  </span>
+                                </div>
+
+                                <input
+                                  value={activeBundle.simulation.title}
+                                  onChange={(e) =>
+                                    saveBundleForModule(activeModule.moduleNumber, {
+                                      ...activeBundle,
+                                      simulation: { ...activeBundle.simulation, title: e.target.value }
+                                    })
+                                  }
+                                  className="w-full px-3 py-1.5 border border-slate-300 rounded-md font-bold text-slate-900"
+                                />
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                  <div className="bg-purple-50/50 border border-purple-200 rounded-lg p-3 space-y-1">
+                                    <label className="block text-[10px] font-bold uppercase text-purple-900">Conceptual Goal</label>
+                                    <textarea
+                                      rows={3}
+                                      value={activeBundle.simulation.conceptGoal || ""}
+                                      onChange={(e) =>
+                                        saveBundleForModule(activeModule.moduleNumber, {
+                                          ...activeBundle,
+                                          simulation: { ...activeBundle.simulation, conceptGoal: e.target.value }
+                                        })
+                                      }
+                                      className="w-full p-2 border border-purple-200 rounded bg-white leading-relaxed"
+                                    />
+                                  </div>
+                                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
+                                    <label className="block text-[10px] font-bold uppercase text-slate-600">Aligned OER Source Text</label>
+                                    <textarea
+                                      rows={3}
+                                      value={activeBundle.simulation.oerExcerpt || ""}
+                                      onChange={(e) =>
+                                        saveBundleForModule(activeModule.moduleNumber, {
+                                          ...activeBundle,
+                                          simulation: { ...activeBundle.simulation, oerExcerpt: e.target.value }
+                                        })
+                                      }
+                                      className="w-full p-2 border border-slate-300 rounded bg-white text-slate-700 leading-relaxed"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                  <label className="block text-[10px] font-bold uppercase text-slate-500">Manipulable Variables & Controls</label>
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                    {(activeBundle.simulation.variables || []).map((v, idx) => (
+                                      <div key={idx} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-1">
+                                        <input
+                                          value={v.name}
+                                          onChange={(e) => {
+                                            const nextVars = [...activeBundle.simulation.variables];
+                                            nextVars[idx] = { ...nextVars[idx], name: e.target.value };
+                                            saveBundleForModule(activeModule.moduleNumber, {
+                                              ...activeBundle,
+                                              simulation: { ...activeBundle.simulation, variables: nextVars }
+                                            });
+                                          }}
+                                          className="w-full px-2 py-1 border border-slate-300 rounded bg-white font-bold text-slate-800"
+                                        />
+                                        <input
+                                          value={v.effect}
+                                          onChange={(e) => {
+                                            const nextVars = [...activeBundle.simulation.variables];
+                                            nextVars[idx] = { ...nextVars[idx], effect: e.target.value };
+                                            saveBundleForModule(activeModule.moduleNumber, {
+                                              ...activeBundle,
+                                              simulation: { ...activeBundle.simulation, variables: nextVars }
+                                            });
+                                          }}
+                                          className="w-full px-2 py-1 border border-slate-300 rounded bg-white text-[11px] text-slate-600"
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                  <label className="block text-[10px] font-bold uppercase text-slate-500">Student Virtual Lab Inquiry Tasks</label>
+                                  {(activeBundle.simulation.inquiryTasks || []).map((task, idx) => (
+                                    <div key={idx} className="flex items-center gap-2">
+                                      <span className="font-bold text-purple-700 w-5">{idx + 1}.</span>
+                                      <input
+                                        value={task}
+                                        onChange={(e) => {
+                                          const nextTasks = [...activeBundle.simulation.inquiryTasks];
+                                          nextTasks[idx] = e.target.value;
+                                          saveBundleForModule(activeModule.moduleNumber, {
+                                            ...activeBundle,
+                                            simulation: { ...activeBundle.simulation, inquiryTasks: nextTasks }
+                                          });
+                                        }}
+                                        className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-md bg-white"
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+
+                                <div className="bg-slate-900 text-slate-100 rounded-lg p-3 space-y-1.5">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-purple-300">
+                                      Ready-to-Run Interactive Simulation Builder Prompt
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        navigator.clipboard?.writeText(activeBundle.simulation.builderPrompt || "");
+                                        setCopiedPrompt(true);
+                                        setTimeout(() => setCopiedPrompt(false), 2000);
+                                      }}
+                                      className="px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-bold"
+                                    >
+                                      {copiedPrompt ? "✓ Copied Prompt" : "Copy Builder Prompt"}
+                                    </button>
+                                  </div>
+                                  <textarea
+                                    rows={3}
+                                    value={activeBundle.simulation.builderPrompt || ""}
+                                    onChange={(e) =>
+                                      saveBundleForModule(activeModule.moduleNumber, {
+                                        ...activeBundle,
+                                        simulation: { ...activeBundle.simulation, builderPrompt: e.target.value }
+                                      })
+                                    }
+                                    className="w-full p-2 rounded bg-slate-800 border border-slate-700 text-[11px] text-slate-200 leading-relaxed"
+                                  />
+                                </div>
+                              </div>
+                            )}
+
                             {/* Analytic Grading Rubric Section */}
                             {(activeDeliverableTab === "all" || activeDeliverableTab === "rubric") && activeBundle.rubric && (
                               <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3 text-xs">
                                 <div className="flex items-center justify-between">
-                                  <h4 className="text-sm font-bold text-slate-900">3. Outcome-Aligned Analytic Grading Rubric</h4>
+                                  <h4 className="text-sm font-bold text-slate-900">4. Outcome-Aligned Analytic Grading Rubric</h4>
                                   <span className="text-[11px] font-semibold text-slate-500">Click any cell to customize criteria descriptors</span>
                                 </div>
 
@@ -1192,9 +1508,9 @@
                           </div>
                         ) : (
                           <div className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center space-y-2">
-                            <div className="text-sm font-bold text-slate-800">Ready to Build Module {activeModule.moduleNumber} Assessments</div>
+                            <div className="text-sm font-bold text-slate-800">Ready to Build Module {activeModule.moduleNumber} Assessments, Scenarios & Virtual Labs</div>
                             <p className="text-xs text-slate-500 max-w-lg mx-auto">
-                              Select the target Module Learning Outcomes above, customize your assessment formats or pedagogy notes, and click <strong>Build Module Assessments</strong>.
+                              Select the target Module Learning Outcomes above, choose your formats (Quiz, Assignment + Scenario, Interactive Simulation / Virtual Lab, Analytic Rubric), and click <strong>Build Module Package</strong>.
                             </p>
                           </div>
                         )}
