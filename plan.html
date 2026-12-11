@@ -29,6 +29,24 @@
       Create: "Formulate and construct solutions using"
     };
 
+    const STOP_WORDS = new Set([
+      "the", "and", "for", "with", "from", "into", "that", "this", "will", "able",
+      "students", "using", "based", "concepts", "module", "introduction", "apply",
+      "explain", "analyze", "evaluate", "understand", "define", "identify", "solve"
+    ]);
+
+    function extractKeywords(text) {
+      return Array.from(
+        new Set(
+          String(text || "")
+            .toLowerCase()
+            .replace(/[^a-z0-9\s]/g, " ")
+            .split(/\s+/)
+            .filter((w) => w.length >= 4 && !STOP_WORDS.has(w))
+        )
+      );
+    }
+
     function normalizeOutcomeItem(item, idx, modNum) {
       if (typeof item === "string") {
         return {
@@ -92,6 +110,114 @@
           statement: "Explain core principles and foundational terminology introduced in " + (mod.title || "this module") + "."
         }
       ];
+    }
+
+    function computeModuleOerAlignment(mod, mlos, nodes, oerSources, nodeOerAuditMap) {
+      const mappedNodes = (mod.conceptIds || [])
+        .map((cid) => nodes.find((n) => n.id === cid))
+        .filter(Boolean);
+
+      if (!oerSources || oerSources.length === 0) {
+        return {
+          depthLabel: "No OER Attached",
+          depthScore: 0,
+          badgeClass: "bg-slate-100 text-slate-600 border-slate-300",
+          summary: "Attach OpenStax, LibreTexts, or a Pressbooks XML in Stage 3 to map chapters and depth.",
+          matchedSources: [],
+          alignedChapters: []
+        };
+      }
+
+      const modKeywords = extractKeywords([
+        mod.title,
+        ...mappedNodes.map((n) => n.label + " " + n.description),
+        ...mlos.map((m) => m.statement)
+      ].join(" "));
+
+      // Score audit status across mapped concepts
+      let auditPoints = 0;
+      mappedNodes.forEach((n) => {
+        const st = nodeOerAuditMap?.[n.id]?.status;
+        if (st === "full") auditPoints += 2;
+        else if (st === "partial") auditPoints += 1;
+      });
+      const maxAuditPoints = Math.max(1, mappedNodes.length * 2);
+      const auditRatio = mappedNodes.length > 0 ? auditPoints / maxAuditPoints : 0;
+
+      // Match chapters (especially from Pressbooks XML) and whole OER sources
+      const alignedChapters = [];
+      const matchedSourcesMap = new Map();
+
+      oerSources.forEach((src) => {
+        const srcText = (src.title + " " + (src.notes || "")).toLowerCase();
+        const srcHits = modKeywords.filter((kw) => srcText.includes(kw));
+
+        if (Array.isArray(src.chapters) && src.chapters.length > 0) {
+          src.chapters.forEach((ch) => {
+            const chText = (ch.title + " " + ch.part + " " + (ch.excerpt || "")).toLowerCase();
+            const hits = modKeywords.filter((kw) => chText.includes(kw));
+            if (hits.length > 0) {
+              alignedChapters.push({
+                sourceTitle: src.title,
+                chapterTitle: ch.title,
+                part: ch.part,
+                url: ch.url || src.url || "",
+                license: src.license,
+                wordCount: ch.wordCount || 0,
+                hitCount: hits.length
+              });
+              matchedSourcesMap.set(src.id, src);
+            }
+          });
+        }
+
+        if (srcHits.length > 0 || matchedSourcesMap.has(src.id)) {
+          matchedSourcesMap.set(src.id, src);
+        }
+      });
+
+      alignedChapters.sort((a, b) => b.hitCount - a.hitCount);
+      const topChapters = alignedChapters.slice(0, 4);
+      const matchedSources = Array.from(matchedSourcesMap.values());
+
+      // Combine audit coverage + keyword/chapter depth into a clear rating
+      const totalWords = topChapters.reduce((sum, c) => sum + (c.wordCount || 0), 0);
+      const hasDeepContent = totalWords > 800 || topChapters.length >= 2;
+
+      if ((auditRatio >= 0.75 && matchedSources.length > 0) || (topChapters.length >= 2 && hasDeepContent)) {
+        return {
+          depthLabel: "Comprehensive Depth",
+          depthScore: 3,
+          badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-300",
+          summary: topChapters.length
+            ? "Directly supported by " + topChapters.length + " aligned OER chapter(s) covering core outcomes and worked examples."
+            : "Full outcome coverage verified across attached OER sources.",
+          matchedSources,
+          alignedChapters: topChapters
+        };
+      }
+
+      if (auditRatio > 0 || matchedSources.length > 0 || topChapters.length > 0) {
+        return {
+          depthLabel: "Partial / Introductory Depth",
+          depthScore: 2,
+          badgeClass: "bg-amber-100 text-amber-800 border-amber-300",
+          summary: topChapters.length
+            ? "Covers foundational concepts via " + topChapters.length + " chapter(s); consider supplementing higher-order Bloom activities."
+            : "Broad OER topic match found, but specific chapter-level depth is partial.",
+          matchedSources,
+          alignedChapters: topChapters
+        };
+      }
+
+      return {
+        depthLabel: "Gap — Low Direct Coverage",
+        depthScore: 1,
+        badgeClass: "bg-rose-100 text-rose-800 border-rose-300",
+        summary: "Attached OER sources do not strongly match this module's outcomes yet. Add targeted readings in Stage 3.",
+        matchedSources: oerSources.slice(0, 1),
+        alignedChapters: []
+      };
     }
 
     function CoursePlanPage() {
@@ -221,7 +347,7 @@
                   <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Stage 2 • Pacing & Instructional Sequencing</div>
                   <h2 className="text-lg font-bold text-slate-900 mt-0.5">Topological Module Sequence ({studio.courseCode})</h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Respects every prerequisite arrow from <a href="index.html" className="text-indigo-600 font-semibold hover:underline">1. Course Map</a> and pulls OER chapters from <a href="oer.html" className="text-indigo-600 font-semibold hover:underline">3. Align OER</a>.
+                    Respects prerequisite arrows from <a href="index.html" className="text-indigo-600 font-semibold hover:underline">1. Course Map</a> and shows live chapter links & depth ratings from <a href="oer.html" className="text-indigo-600 font-semibold hover:underline">3. Align OER</a>.
                   </p>
                 </div>
 
@@ -288,6 +414,7 @@
                 {(studio.generatedModulePlan?.modules || []).map((mod) => {
                   const isEditing = editingModuleNum === mod.moduleNumber && moduleDraft;
                   const mlos = getNormalizedMLOs(mod, studio.graph.nodes);
+                  const oerAlign = computeModuleOerAlignment(mod, mlos, studio.graph.nodes, studio.oerSources, studio.nodeOerAuditMap);
 
                   return (
                     <div key={mod.moduleNumber} className={"bg-white border rounded-xl p-4 shadow-sm space-y-3 " + (isEditing ? "border-indigo-400 ring-2 ring-indigo-100" : "border-slate-200")}>
@@ -340,14 +467,77 @@
                           </div>
 
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                            <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg p-3">
-                              <div className="text-[10px] font-bold uppercase text-emerald-800 mb-1">OER Readings & Media</div>
-                              <ul className="list-disc pl-4 space-y-1 text-slate-800">
-                                {(mod.oerReadings || []).map((r, i) => (
-                                  <li key={i}>{typeof r === "string" ? r : String(r?.title || r || "")}</li>
-                                ))}
-                              </ul>
+                            <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg p-3 space-y-2">
+                              <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                <div className="text-[10px] font-bold uppercase text-emerald-900">OER Alignment & Depth</div>
+                                <span className={"text-[10px] font-bold px-2 py-0.5 rounded border " + oerAlign.badgeClass}>
+                                  {oerAlign.depthLabel}
+                                </span>
+                              </div>
+
+                              <p className="text-[11px] text-slate-700 leading-relaxed">{oerAlign.summary}</p>
+
+                              {oerAlign.alignedChapters.length > 0 && (
+                                <div className="space-y-1 pt-1 border-t border-emerald-200/70">
+                                  <div className="text-[10px] font-bold uppercase text-emerald-800">Aligned Chapters & Sections</div>
+                                  <ul className="space-y-1 text-[11px]">
+                                    {oerAlign.alignedChapters.map((ch, i) => (
+                                      <li key={i} className="leading-snug">
+                                        {ch.url ? (
+                                          <a href={ch.url} target="_blank" rel="noreferrer" className="font-semibold text-indigo-700 hover:underline">
+                                            {ch.chapterTitle} ↗
+                                          </a>
+                                        ) : (
+                                          <span className="font-semibold text-slate-800">{ch.chapterTitle}</span>
+                                        )}
+                                        <span className="block text-[10px] text-slate-500">
+                                          {ch.sourceTitle}{ch.part ? " • " + ch.part : ""} ({ch.license})
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                              {oerAlign.matchedSources.length > 0 && (
+                                <div className="space-y-1 pt-1 border-t border-emerald-200/70">
+                                  <div className="text-[10px] font-bold uppercase text-emerald-800">Original OER Sources</div>
+                                  <ul className="space-y-1 text-[11px]">
+                                    {oerAlign.matchedSources.map((src) => (
+                                      <li key={src.id}>
+                                        {src.url ? (
+                                          <a href={src.url} target="_blank" rel="noreferrer" className="font-semibold text-indigo-700 hover:underline">
+                                            {src.title} ({src.license}) ↗
+                                          </a>
+                                        ) : (
+                                          <span className="font-semibold text-slate-800">{src.title} ({src.license})</span>
+                                        )}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                              {oerAlign.matchedSources.length === 0 && (
+                                <div className="pt-1">
+                                  <a href="oer.html" className="text-[11px] font-bold text-indigo-700 hover:underline">
+                                    + Attach or Upload OER in Stage 3 →
+                                  </a>
+                                </div>
+                              )}
+
+                              {(mod.oerReadings || []).length > 0 && (
+                                <details className="text-[11px] text-slate-600 pt-1 border-t border-emerald-200/70">
+                                  <summary className="cursor-pointer font-semibold text-emerald-900">Suggested Pacing Notes</summary>
+                                  <ul className="list-disc pl-4 space-y-1 mt-1 text-slate-700">
+                                    {mod.oerReadings.map((r, i) => (
+                                      <li key={i}>{typeof r === "string" ? r : String(r?.title || r || "")}</li>
+                                    ))}
+                                  </ul>
+                                </details>
+                              )}
                             </div>
+
                             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
                               <div className="text-[10px] font-bold uppercase text-slate-600 mb-1">Active Learning Activity</div>
                               <p className="text-slate-800 leading-relaxed">{String(mod.activeLearning || "")}</p>
