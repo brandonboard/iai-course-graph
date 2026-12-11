@@ -17,12 +17,32 @@
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900">
-  <div id="root"></div>
+  <div id="root">
+    <div id="boot-fallback" style="padding:2rem;max-width:640px;margin:3rem auto;font-family:system-ui,sans-serif;background:#fff;border:1px solid #cbd5e1;border-radius:12px;">
+      <h2 style="margin:0 0 8px;font-size:18px;color:#0f172a;">Loading IAI OER Course-Building Studio...</h2>
+      <p style="margin:0;font-size:13px;color:#475569;">If this message remains visible, verify your internet connection so React, Tailwind, and Babel can load from unpkg/cdn.tailwindcss.com, or open DevTools (F12 → Console) to inspect any script error.</p>
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener("error", function (e) {
+      var root = document.getElementById("root");
+      if (root && (!root.innerHTML || document.getElementById("boot-fallback"))) {
+        root.innerHTML =
+          '<div style="padding:2rem;max-width:680px;margin:2rem auto;background:#fef2f2;border:1px solid #fecaca;border-radius:12px;font-family:system-ui,sans-serif;color:#7f1d1d;">' +
+          '<h2 style="margin:0 0 8px;font-size:16px;">Application Startup Error</h2>' +
+          '<pre style="white-space:pre-wrap;font-size:12px;background:#fff;padding:12px;border-radius:8px;border:1px solid #fca5a5;">' +
+          String(e.message || e.error || "Unknown script error") +
+          "</pre></div>";
+      }
+    });
+  </script>
 
   <script type="text/babel">
     const { useState, useMemo, useEffect, useRef } = React;
 
-    const HTTPS = "https:" + "//";
+    const HTTPS = "https://";
+    const HTTP = "http://";
     const GEMINI_BASE_URL = HTTPS + "generativelanguage.googleapis.com/v1beta/models";
     const AI_STUDIO_KEY_URL = HTTPS + "aistudio.google.com/apikey";
     const STORAGE_KEY = "iai_oer_studio_workspace_v8";
@@ -554,12 +574,6 @@
       return { bookTitle, sources: extracted };
     }
 
-    /**
-     * Depth-Ranked OER Content Auditor
-     * Scores and sorts chapters strictly by pedagogical depth (dedicated headings,
-     * multi-paragraph explanatory density, worked examples/definitions) rather than
-     * listing every passing mention.
-     */
     function auditOerCoverageForNode(node, oerSources, aiAuditMap = {}) {
       if (!node || !oerSources?.length) {
         return {
@@ -690,7 +704,6 @@
         const titleCoverageRatio = titleTerms.length > 0 ? matchedTitleTerms.length / titleTerms.length : 0;
         const overallRatio = totalDistinctMatched / Math.max(1, allTargetTerms.length);
 
-        // Compute normalized Depth Score (0-100) prioritizing dedicated chapters & multi-paragraph exposition
         const rawDepth =
           (titleInChapterHeading ? 26 + matchedTitleInHeadingCount * 8 : 0) +
           titleCoverageRatio * 24 +
@@ -708,7 +721,6 @@
           bestPara.length >= 100 &&
           (deepParagraphCount >= 1 || moderateParagraphCount >= 2);
 
-        // Require substantive explanatory density for Partial—filter out passing 1-word mentions
         const isSubstantivePartial =
           !isFull &&
           depthScore >= 26 &&
@@ -769,14 +781,12 @@
         }
       });
 
-      // Sort strictly by Depth Score descending (most comprehensive chapter first, NOT appearance order)
       matches.sort((a, b) => {
         if (b.depthScore !== a.depthScore) return b.depthScore - a.depthScore;
         if (a.tier !== b.tier) return a.tier === "full" ? -1 : 1;
         return b.substantiveSections - a.substantiveSections;
       });
 
-      // Keep top 4 deepest chapters so passing mentions elsewhere don't clutter the audit
       const topDeepMatches = matches.slice(0, 4);
 
       if (topDeepMatches.length >= 2 && topDeepMatches[0].tier === "partial" && totalSubstantiveParasAcrossBook >= 3) {
@@ -876,7 +886,6 @@
           };
         });
 
-        // Sort module OER readings by highest depth score first
         const readingMap = new Map();
         nodesInMod.forEach((n) => {
           const audit = auditOerCoverageForNode(n, oerSources, aiAuditMap);
@@ -1143,7 +1152,7 @@
           const originBadge = n.origin === "subconcept" ? "Supporting Subconcept" : "Official IAI Outcome";
 
           const htmlBody = [
-            "<div class=\"textbox learning-objectives\">",
+            '<div class="textbox learning-objectives">',
             "  <h3>" + escapeXml(originBadge) + " • Bloom Level: " + escapeXml(n.bloom) + "</h3>",
             "  <p>" + escapeXml(n.description) + "</p>",
             "  <p><strong>Prerequisites:</strong> " + escapeXml(prereqs.length ? prereqs.join(", ") : "None (Entry Concept)") + "</p>",
@@ -1183,10 +1192,10 @@
       return [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<rss version="2.0"',
-        '  xmlns:excerpt="[http://wordpress.org/export/1.2/excerpt/](http://wordpress.org/export/1.2/excerpt/)"',
-        '  xmlns:content="[http://purl.org/rss/1.0/modules/content/](http://purl.org/rss/1.0/modules/content/)"',
-        '  xmlns:dc="[http://purl.org/dc/elements/1.1/](http://purl.org/dc/elements/1.1/)"',
-        '  xmlns:wp="[http://wordpress.org/export/1.2/](http://wordpress.org/export/1.2/)">',
+        '  xmlns:excerpt="' + HTTP + 'wordpress.org/export/1.2/excerpt/"',
+        '  xmlns:content="' + HTTP + 'purl.org/rss/1.0/modules/content/"',
+        '  xmlns:dc="' + HTTP + 'purl.org/dc/elements/1.1/"',
+        '  xmlns:wp="' + HTTP + 'wordpress.org/export/1.2/">',
         "  <channel>",
         "    <title>" + escapeXml(meta.code + ": " + meta.title) + "</title>",
         "    <description>" + escapeXml(meta.description) + "</description>",
@@ -1213,8 +1222,8 @@
       return JSON.stringify(
         {
           "@context": {
-            skos: "[http://www.w3.org/2004/02/skos/core#](http://www.w3.org/2004/02/skos/core#)",
-            dct: "[http://purl.org/dc/terms/](http://purl.org/dc/terms/)",
+            skos: HTTP + "www.w3.org/2004/02/skos/core#",
+            dct: HTTP + "purl.org/dc/terms/",
             iai: HTTPS + "itransfer.org/vocab/",
             bloom: HTTPS + "purl.org/bloom/"
           },
@@ -1320,7 +1329,7 @@
 
       return [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        '<manifest identifier="MANIFEST_' + meta.code.replace(/\s+/g, "_") + '" xmlns="[http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1](http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1)" xmlns:lom="[http://ltsc.ieee.org/xsd/imsccv1p1/LOM/resource](http://ltsc.ieee.org/xsd/imsccv1p1/LOM/resource)">',
+        '<manifest identifier="MANIFEST_' + meta.code.replace(/\s+/g, "_") + '" xmlns="' + HTTP + 'www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1" xmlns:lom="' + HTTP + 'ltsc.ieee.org/xsd/imsccv1p1/LOM/resource">',
         "  <metadata>",
         "    <schema>IMS Common Cartridge</schema>",
         "    <schemaversion>1.1.0</schemaversion>",
@@ -1350,7 +1359,7 @@
           title: meta.code + ": " + meta.title,
           statementsTemplate: graph.nodes.map((n) => ({
             actor: { objectType: "Agent", mbox: "mailto:student@institution.edu" },
-            verb: { id: "[http://adlnet.gov/expapi/verbs/mastered](http://adlnet.gov/expapi/verbs/mastered)", display: { "en-US": "mastered" } },
+            verb: { id: HTTP + "adlnet.gov/expapi/verbs/mastered", display: { "en-US": "mastered" } },
             object: {
               id: HTTPS + "itransfer.org/skos/" + meta.code.replace(/\s+/g, "-") + "/" + n.id,
               definition: {
@@ -1673,7 +1682,7 @@
             "---",
             "**Grounded OER Textbook Excerpt (" + primaryOer.title + " — " + primaryOer.license + "):**",
             ...(primaryOer.url ? ["**Source URL:** " + primaryOer.url] : []),
-            "> \"" + primaryOer.excerpt + "\""
+            '> "' + primaryOer.excerpt + '"'
           ].join("\n")
         : "";
 
@@ -1758,7 +1767,7 @@
         "c) Only the final arithmetic rounding step",
         "",
         "3. Short-Answer Prompt (Manual Grading — 4 pts):",
-        "Explain in your own words how " + node.label + " accomplishes the following outcome: \"" + node.description + "\"",
+        'Explain in your own words how ' + node.label + ' accomplishes the following outcome: "' + node.description + '"',
         oerCitationBlock
       ].join("\n");
     }
@@ -1817,8 +1826,8 @@
           id: "q4_" + Date.now().toString(36),
           stem: "Which peer-critique feedback best corrects a classmate who misapplied " + targetNode.label + "?",
           options: [
-            { id: "a", text: "\"Re-check whether the prerequisites from " + prereqName + " hold at this boundary before applying " + targetNode.label + ".\"", isCorrect: true, diagnosis: "Accurate diagnostic peer feedback." },
-            { id: "b", text: "\"Skip checking " + prereqName + " and round the final result to two decimal places.\"", isCorrect: false, diagnosis: "Superficial procedural fix.", remediateNodeId: upstream[0]?.id || targetNode.id }
+            { id: "a", text: '"Re-check whether the prerequisites from ' + prereqName + " hold at this boundary before applying " + targetNode.label + '."', isCorrect: true, diagnosis: "Accurate diagnostic peer feedback." },
+            { id: "b", text: '"Skip checking ' + prereqName + ' and round the final result to two decimal places."', isCorrect: false, diagnosis: "Superficial procedural fix.", remediateNodeId: upstream[0]?.id || targetNode.id }
           ]
         }
       ];
@@ -2039,7 +2048,6 @@
       const [showAddNodeModal, setShowAddNodeModal] = useState(false);
       const [newNodeForm, setNewNodeForm] = useState({ label: "", origin: "subconcept", module: "Foundations", bloom: "Apply", description: "", prereqId: "" });
 
-      // Stage 2: Course Plan Builder Modal, Progress & Interactive Editor State
       const [showPlanBuilderModal, setShowPlanBuilderModal] = useState(false);
       const [desiredModuleCount, setDesiredModuleCount] = useState(saved?.desiredModuleCount || 8);
       const [courseModality, setCourseModality] = useState(saved?.courseModality || "In-Person / Hybrid");
@@ -2073,7 +2081,6 @@
       );
       const [isAuditing, setIsAuditing] = useState(false);
 
-      // Stage 5: Articulation
       const [targetCourseCode, setTargetCourseCode] = useState(saved?.targetCourseCode || initialPreset.nextCourse.code);
       const [targetCourseTitle, setTargetCourseTitle] = useState(saved?.targetCourseTitle || initialPreset.nextCourse.title);
       const [targetCourseDesc, setTargetCourseDesc] = useState(saved?.targetCourseDesc || initialPreset.nextCourse.description);
@@ -2089,7 +2096,6 @@
       );
       const [isMappingArticulation, setIsMappingArticulation] = useState(false);
 
-      // Stage 4: Assessments & Interactive Designer + Relocated OER Classroom Studio
       const [stage4SubMode, setStage4SubMode] = useState("graded");
       const [assessMode, setAssessMode] = useState("diagnostic");
       const [assessTargetId, setAssessTargetId] = useState(saved?.selectedNodeId || initialGraph.nodes[0]?.id || "c1");
@@ -2107,7 +2113,6 @@
       const [studentAnswers, setStudentAnswers] = useState({});
       const [remediationNode, setRemediationNode] = useState(null);
 
-      // Relocated Classroom Studio state inside Stage 4
       const [simHtml, setSimHtml] = useState("");
       const [isGeneratingSim, setIsGeneratingSim] = useState(false);
       const [copiedEmbed, setCopiedEmbed] = useState(false);
@@ -2293,7 +2298,6 @@
         return map;
       }, [graph.nodes, oerSources, aiAuditMap]);
 
-      // Chapter Depth Leaderboard: sorts OER chapters by where concepts are covered in most depth
       const chapterDepthRanking = useMemo(() => {
         if (!oerSources.length) return [];
         return oerSources
@@ -2638,7 +2642,6 @@
         setStatusBanner("Loaded " + p.code + " (" + p.title + ") and synced all 5 studio stages.");
       };
 
-      // Interactive Module Plan Mutation Helpers
       const commitModulePlanUpdate = (updaterFn) => {
         setGeneratedModulePlan((prev) => {
           const nextPlan = updaterFn(prev);
@@ -2831,9 +2834,9 @@
             "Total Ingested OER Chapters (" + sourcesToAudit.length + "):\n" + chapterToc + "\n\n" +
             "Per-Node Depth-Ranked Evidence Scan (sorted by deepest chapter coverage first):\n" + nodeEvidenceDigest + "\n\n" +
             "Instructions:\n" +
-            "- Rate each node \"full\" (Comprehensive: dedicated chapter/sections with definitions & examples sufficient for the Bloom level), \"partial\" (Introductory/supporting coverage only), or \"uncovered\" (Not covered).\n" +
+            '- Rate each node "full" (Comprehensive: dedicated chapter/sections with definitions & examples sufficient for the Bloom level), "partial" (Introductory/supporting coverage only), or "uncovered" (Not covered).\n' +
             "- In your rationale, cite ONLY the chapter(s) where the topic is covered in greatest depth (ignore passing mentions).\n" +
-            "- Do NOT mark a node \"uncovered\" if the full-book evidence scan found substantive chapter hits.\n" +
+            '- Do NOT mark a node "uncovered" if the full-book evidence scan found substantive chapter hits.\n' +
             'Return JSON: { "audits": [{ "nodeId": "c1", "status": "full|partial|uncovered", "rationale": "1 concise sentence naming the deepest primary chapter and what is covered or missing." }] }';
 
           const res = await callGeminiJson(prompt);
@@ -2881,7 +2884,7 @@
             const prompt =
               "You are a college curriculum designer organizing " + courseCode + " (" + courseTitle + ") into exactly " + modCount + " instructional modules (" + modality + ").\n" +
               "Here are the topologically sequenced concept clusters for each module:\n" + moduleDigest + "\n" +
-              'Return JSON polishing each module\'s title, measurable student learning outcomes (using Bloom verbs), and active learning task:\n' +
+              "Return JSON polishing each module's title, measurable student learning outcomes (using Bloom verbs), and active learning task:\n" +
               '{ "modules": [{ "moduleNumber": 1, "title": "Module 1: ...", "outcomes": ["Explain...", "Apply..."], "activity": "..." }] }';
             const res = await callGeminiJson(prompt);
             if (res?.data?.modules?.length) {
@@ -3074,8 +3077,8 @@
               "Course Title: " + titleToUse + "\n" +
               "Description: " + descToUse + "\n" +
               "Rules:\n" +
-              "1. Mark nodes taken directly from the official IAI description with \"origin\": \"iai\".\n" +
-              "2. Add 3 to 5 granular scaffolding subconcepts that students must master before tackling key IAI outcomes, and mark them with \"origin\": \"subconcept\".\n" +
+              '1. Mark nodes taken directly from the official IAI description with "origin": "iai".\n' +
+              '2. Add 3 to 5 granular scaffolding subconcepts that students must master before tackling key IAI outcomes, and mark them with "origin": "subconcept".\n' +
               'Return JSON with { "nodes": [{ "id": "c1", "origin": "iai|subconcept", "label": "...", "module": "...", "bloom": "Understand|Apply|Analyze|Evaluate|Create", "description": "...", "oerIdea": "..." }], "edges": [{ "source": "c1", "target": "c2", "label": "prerequisite" }] }.';
             const result = await callGeminiJson(prompt);
             const parsed = result?.data;
@@ -3432,7 +3435,6 @@
         }
       };
 
-      // Interactive Assessment Mutation Helpers
       const handleUpdateAssessmentField = (field, val) => {
         setGeneratedAssessment((prev) => (prev ? { ...prev, [field]: val } : prev));
       };
@@ -3913,7 +3915,6 @@
                   </div>
                 </div>
 
-                {/* Multi-State Legend Bar */}
                 <div className="bg-slate-50 border-b border-slate-200 px-3 py-1.5 flex items-center justify-between text-[11px] text-slate-600 flex-wrap gap-2">
                   <div className="flex items-center gap-3 flex-wrap">
                     <span className="flex items-center gap-1">
@@ -4680,955 +4681,146 @@
                                 courseModality,
                                 nextMap
                               );
-                              setStatusBanner("Completed AI semantic depth audit across all " + oerSources.length + " chapters.");
                             }}
                             disabled={isAuditingOerDepth}
-                            className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold"
+                            className="px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-300 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold"
                           >
-                            {isAuditingOerDepth ? "Auditing Depth..." : "✨ Re-Audit Depth with AI"}
+                            {isAuditingOerDepth ? "Auditing..." : "✨ Re-Run AI Depth Audit"}
                           </button>
                         )}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">OER Book / Chapter Title</label>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-2.5">
+                      <div className="text-xs font-bold text-slate-800">Add OER Chapter / Reading Passage</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <input
                           value={newOerForm.title}
                           onChange={(e) => setNewOerForm({ ...newOerForm, title: e.target.value })}
-                          placeholder="e.g. OpenStax Principles of Management — Ch. 4"
-                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                          placeholder="Chapter / Module Title (e.g., OpenStax Ch. 2: Limits)"
+                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
                         />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Author(s)</label>
                         <input
                           value={newOerForm.author}
                           onChange={(e) => setNewOerForm({ ...newOerForm, author: e.target.value })}
-                          placeholder="e.g. OpenStax / LibreTexts Author"
-                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
+                          placeholder="Author / Publisher (e.g., OpenStax)"
+                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
                         />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">Creative Commons License</label>
                         <select
                           value={newOerForm.license}
                           onChange={(e) => setNewOerForm({ ...newOerForm, license: e.target.value })}
-                          className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
                         >
-                          <option value="CC BY 4.0">CC BY 4.0 (Attribution)</option>
-                          <option value="CC BY-SA 4.0">CC BY-SA 4.0 (ShareAlike)</option>
-                          <option value="CC BY-NC 4.0">CC BY-NC 4.0 (NonCommercial)</option>
+                          <option value="CC BY 4.0">CC BY 4.0</option>
+                          <option value="CC BY-SA 4.0">CC BY-SA 4.0</option>
+                          <option value="CC BY-NC 4.0">CC BY-NC 4.0</option>
                           <option value="CC BY-NC-SA 4.0">CC BY-NC-SA 4.0</option>
                           <option value="CC0 1.0 Public Domain">CC0 1.0 Public Domain</option>
                         </select>
                       </div>
-                    </div>
 
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                        OER Chapter / Section Source URL (for direct reading links in Course Plan & Exports)
-                      </label>
-                      <input
-                        type="url"
-                        value={newOerForm.url}
-                        onChange={(e) => setNewOerForm({ ...newOerForm, url: e.target.value })}
-                        placeholder="[https://openstax.org/books/](https://openstax.org/books/)... or [https://pressbooks.pub/](https://pressbooks.pub/)..."
-                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-semibold text-slate-700">
-                          Paste OER Chapter Text / Section Excerpts (Supports multi-chapter pasting)
-                        </label>
-                        <span className="text-[11px] font-mono text-slate-500">
-                          {newOerWordCount.toLocaleString()} words • {newOerForm.content.length.toLocaleString()} chars
-                        </span>
+                      <div>
+                        <input
+                          type="url"
+                          value={newOerForm.url}
+                          onChange={(e) => setNewOerForm({ ...newOerForm, url: e.target.value })}
+                          placeholder={"Source URL (e.g., " + HTTPS + "openstax.org/books/calculus-volume-1/pages/2-2-the-limit-of-a-function)"}
+                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                        />
                       </div>
-                      <textarea
-                        rows={5}
-                        value={newOerForm.content}
-                        onChange={(e) => setNewOerForm({ ...newOerForm, content: e.target.value })}
-                        placeholder="Paste the OER chapter text here (you can paste an entire chapter—no tight cutoff). We will score depth across every concept..."
-                        className="w-full p-2.5 text-xs border border-slate-300 rounded-md leading-relaxed"
-                      />
-                    </div>
 
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-[11px] text-slate-500">
-                        Active OER Chapters: <strong>{oerSources.length}</strong> • Full: <strong className="text-emerald-700">{coverageSummary.full}</strong> | Partial: <strong className="text-amber-700">{coverageSummary.partial}</strong> | Uncovered: <strong>{coverageSummary.uncovered}</strong>
-                      </span>
-                      <button
-                        onClick={handleAddOerSource}
-                        disabled={!newOerForm.title.trim() || !newOerForm.content.trim() || isAuditingOerDepth}
-                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-semibold shadow-sm"
-                      >
-                        {isAuditingOerDepth ? "Auditing Depth..." : "+ Add OER Chapter & Rank Depth"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Chapter-by-Chapter Depth Leaderboard */}
-                  {chapterDepthRanking.length > 0 && (
-                    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div>
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                            OER Chapter Depth Leaderboard (Sorted Most Deeply Covered → Least)
-                          </span>
-                          <h3 className="text-sm font-bold text-slate-900 mt-0.5">
-                            Where Course Outcomes Are Covered in Greatest Depth ({chapterDepthRanking.length} Ingested Chapters)
-                          </h3>
+                      <div className="space-y-1">
+                        <textarea
+                          rows={4}
+                          value={newOerForm.content}
+                          onChange={(e) => setNewOerForm({ ...newOerForm, content: e.target.value })}
+                          placeholder="Paste your OER chapter text, section definitions, or worked examples here..."
+                          className="w-full p-2.5 text-xs border border-slate-300 rounded-md bg-white leading-relaxed"
+                        />
+                        <div className="flex items-center justify-between text-[11px] text-slate-500">
+                          <span>Tip: Substantive sections with definitions, theorems, and examples score higher on the Depth Audit.</span>
+                          <span className="font-mono">{newOerWordCount.toLocaleString()} words</span>
                         </div>
+                      </div>
+
+                      <div className="flex justify-end">
                         <button
-                          onClick={() => {
-                            setOerSources([]);
-                            setAiAuditMap({});
-                          }}
-                          className="text-xs text-rose-600 hover:underline font-semibold"
+                          onClick={handleAddOerSource}
+                          disabled={!newOerForm.title.trim() || !newOerForm.content.trim()}
+                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-semibold shadow-sm"
                         >
-                          Clear All Chapters
+                          + Add & Run Depth-Ranked OER Audit
                         </button>
                       </div>
+                    </div>
 
+                    {/* Depth-Ranked OER Chapter Summary */}
+                    {chapterDepthRanking.length > 0 && (
                       <div className="space-y-2.5">
-                        {chapterDepthRanking.map((item, rankIdx) => {
-                          const s = item.source;
-                          return (
-                            <div key={s.id} className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/70 space-y-2">
-                              <div className="flex items-start justify-between gap-3">
-                                <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                            Adopted OER Chapters — Ranked by Instructional Depth ({oerSources.length} Total)
+                          </h3>
+                          <span className="text-[11px] text-slate-500">
+                            Sorted by Comprehensive Outcomes & Depth Score (0–100)
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          {chapterDepthRanking.map((item, rankIdx) => {
+                            const s = item.source;
+                            return (
+                              <div
+                                key={s.id}
+                                className="flex items-start justify-between gap-3 p-3 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 transition"
+                              >
+                                <div className="space-y-1.5 flex-1">
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-indigo-600 text-white">
-                                      #{rankIdx + 1} DEPTH RANK
+                                    <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-800 text-white">
+                                      #{rankIdx + 1}
                                     </span>
                                     <span className="text-xs font-bold text-slate-900">{s.title}</span>
-                                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
                                       {s.license}
                                     </span>
-                                    {item.avgDepth > 0 && (
-                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-800">
+                                    {item.coveredNodes.length > 0 ? (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
                                         Avg Depth: {item.avgDepth}/100 ({item.fullCount} Full, {item.partialCount} Partial)
                                       </span>
+                                    ) : (
+                                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-500">
+                                        Front/Back Matter or Low Outcome Density
+                                      </span>
                                     )}
+                                  </div>
+
+                                  <div className="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">
+                                    <span>By {s.author} • {s.content.length.toLocaleString()} characters</span>
                                     {s.url && (
                                       <a
                                         href={s.url}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                                        className="text-indigo-600 hover:underline font-semibold break-all"
                                       >
-                                        Open Chapter ↗
+                                        {s.url} ↗
                                       </a>
                                     )}
                                   </div>
-                                  <div className="text-[11px] text-slate-500">
-                                    By {s.author} • {s.content.length.toLocaleString()} characters
-                                  </div>
-                                </div>
-                                <button
-                                  onClick={() => handleRemoveOerSource(s.id)}
-                                  className="text-xs font-semibold text-rose-600 hover:underline shrink-0"
-                                >
-                                  Remove
-                                </button>
-                              </div>
 
-                              {item.coveredNodes.length > 0 ? (
-                                <div className="flex flex-wrap gap-1.5 pt-1">
-                                  {item.coveredNodes.map((cn) => (
-                                    <span
-                                      key={cn.nodeId}
-                                      className={
-                                        "text-[10px] font-semibold px-2 py-0.5 rounded border " +
-                                        (cn.tier === "full"
-                                          ? "bg-emerald-50 border-emerald-300 text-emerald-900"
-                                          : "bg-amber-50 border-amber-300 text-amber-900")
-                                      }
-                                    >
-                                      {cn.label} • Depth {cn.depthScore}/100
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <div className="text-[11px] text-slate-500 italic">
-                                  No primary outcomes matched in depth inside this front/back-matter section.
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Per-Node Depth-Ranked Coverage Audit */}
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                          Outcome-by-Outcome Depth Audit
-                        </span>
-                        <h3 className="text-sm font-bold text-slate-900 mt-0.5">
-                          Primary Chapters Sorted by Depth Score for Each Course Map Outcome ({graph.nodes.length} Nodes)
-                        </h3>
-                      </div>
-                      <button
-                        onClick={() => setActiveTab("assessment")}
-                        className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
-                      >
-                        Next: Assessments & Studio →
-                      </button>
-                    </div>
-
-                    <div className="space-y-2.5">
-                      {graph.nodes.map((n) => {
-                        const audit = nodeOerAuditMap[n.id] || { status: "uncovered", label: "Uncovered", matches: [] };
-                        const badgeStyles =
-                          audit.status === "full"
-                            ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-                            : audit.status === "partial"
-                            ? "bg-amber-100 text-amber-800 border-amber-200"
-                            : "bg-slate-100 text-slate-600 border-slate-200";
-                        return (
-                          <div key={n.id} className="border border-slate-200 rounded-lg p-3.5 bg-slate-50/60 space-y-2">
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span
-                                  className={
-                                    "text-[10px] font-bold px-2 py-0.5 rounded " +
-                                    (n.origin === "subconcept" ? "bg-violet-100 text-violet-800" : "bg-slate-800 text-white")
-                                  }
-                                >
-                                  {n.origin === "subconcept" ? "SUBCONCEPT" : "IAI OUTCOME"}
-                                </span>
-                                <span className="text-xs font-bold text-slate-900">{n.label}</span>
-                                <span className="text-[11px] text-slate-500">({n.module} • {n.bloom})</span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <span className={"text-[11px] font-bold px-2.5 py-0.5 rounded-full border " + badgeStyles}>
-                                  {audit.status === "full"
-                                    ? "✓ Comprehensive"
-                                    : audit.status === "partial"
-                                    ? "◐ Partial Coverage"
-                                    : "○ Uncovered"}
-                                </span>
-                                <button
-                                  onClick={() => {
-                                    setAssessTargetId(n.id);
-                                    setSelectedNodeId(n.id);
-                                    setActiveTab("assessment");
-                                  }}
-                                  className="text-[11px] font-semibold text-indigo-600 hover:underline"
-                                >
-                                  Design Assessment →
-                                </button>
-                              </div>
-                            </div>
-
-                            <p className="text-[11px] text-slate-700 leading-relaxed">{audit.rationale}</p>
-
-                            {audit.matches.length > 0 && (
-                              <div className="space-y-1.5 pt-1">
-                                {audit.matches.map((m, mIdx) => (
-                                  <div
-                                    key={m.sourceId + "_" + mIdx}
-                                    className={
-                                      "rounded p-2.5 text-xs space-y-1 border-l-4 " +
-                                      (m.tier === "full"
-                                        ? "bg-emerald-50/70 border-emerald-600 text-slate-800"
-                                        : "bg-amber-50/70 border-amber-500 text-slate-800")
-                                    }
-                                  >
-                                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                                      <div className="flex items-center gap-1.5 flex-wrap">
-                                        <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-900 text-white">
-                                          #{mIdx + 1} • Depth {m.depthScore || 50}/100
+                                  {item.coveredNodes.length > 0 && (
+                                    <div className="flex flex-wrap gap-1 pt-0.5">
+                                      {item.coveredNodes.slice(0, 6).map((cn) => (
+                                        <span
+                                          key={cn.nodeId}
+                                          className={
+                                            "text-[10px] px-2 py-0.5 rounded-full font-semibold border " +
+                                            (cn.tier === "full"
+                                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                              : "bg-amber-50 text-amber-800 border-amber-200")
+                                          }
+                                        >
+                                          {cn.label} ({cn.depthScore}/100)
                                         </span>
-                                        <span className="font-bold text-slate-900">{m.title}</span>
-                                        <span className="text-[10px] text-slate-500">({m.depthLabel || m.license})</span>
-                                      </div>
-                                      {m.url && (
-                                        <a
-                                          href={m.url}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          className="text-[11px] font-semibold text-indigo-700 hover:underline"
-                                        >
-                                          Open Chapter ↗
-                                        </a>
-                                      )}
-                                    </div>
-                                    <p className="text-[11px] text-slate-700 italic">"{m.excerpt}"</p>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </main>
-            )}
-
-            {/* STAGE 4: EXPANDED ASSESSMENT STRATEGIES, INTERACTIVE ASSESSMENT DESIGNER & CLASSROOM STUDIO */}
-            {activeTab === "assessment" && (
-              <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
-                <div className="max-w-4xl mx-auto space-y-5">
-                  {/* Shared Target Concept Selector + Sub-Mode Switcher */}
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-                    <div className="flex items-start justify-between gap-3 flex-wrap">
-                      <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                          Stage 4 • Assessments & Interactive Classroom Studio
-                        </span>
-                        <h2 className="text-lg font-bold text-slate-900 mt-0.5">
-                          Create, Customize & Test Source-Grounded Assessments
-                        </h2>
-                      </div>
-                      <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
-                        <button
-                          onClick={() => setStage4SubMode("graded")}
-                          className={
-                            "px-3 py-1.5 rounded-md text-xs font-semibold transition " +
-                            (stage4SubMode === "graded"
-                              ? "bg-white text-indigo-700 shadow-sm"
-                              : "text-slate-600 hover:text-slate-900")
-                          }
-                        >
-                          1. Assessment Designer (8 Strategies)
-                        </button>
-                        <button
-                          onClick={() => setStage4SubMode("classroom")}
-                          className={
-                            "px-3 py-1.5 rounded-md text-xs font-semibold transition " +
-                            (stage4SubMode === "classroom"
-                              ? "bg-white text-indigo-700 shadow-sm"
-                              : "text-slate-600 hover:text-slate-900")
-                          }
-                        >
-                          2. Formative Activities & Sandbox
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Target Outcome Bar */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Target Course Map Outcome</label>
-                        <select
-                          value={assessTargetId}
-                          onChange={(e) => {
-                            setAssessTargetId(e.target.value);
-                            setSelectedNodeId(e.target.value);
-                          }}
-                          className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                        >
-                          {graph.nodes.map((n) => (
-                            <option key={n.id} value={n.id}>
-                              {n.origin === "subconcept" ? "[Subconcept] " : "[IAI] "}{n.label} (Bloom: {n.bloom})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="flex flex-col justify-end">
-                        {stage4TargetAudit && stage4TargetAudit.matches.length > 0 ? (
-                          <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 flex items-center justify-between gap-2">
-                            <span className="truncate">
-                              <strong>Primary OER (Depth {stage4TargetAudit.matches[0].depthScore || 50}/100):</strong> {stage4TargetAudit.matches[0].title}
-                            </span>
-                            {stage4TargetAudit.matches[0].url && (
-                              <a
-                                href={stage4TargetAudit.matches[0].url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-[11px] font-bold text-indigo-700 hover:underline shrink-0"
-                              >
-                                Source ↗
-                              </a>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between">
-                            <span>No OER passage linked yet.</span>
-                            <button onClick={() => setActiveTab("identify")} className="font-bold underline">
-                              Align OER →
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* SUB-VIEW A: 8 ASSESSMENT STRATEGIES & INTERACTIVE DESIGNER */}
-                    {stage4SubMode === "graded" && (
-                      <div className="space-y-4 border-t border-slate-200 pt-4">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-800 mb-2">
-                            Choose Assessment Strategy ({ASSESSMENT_STRATEGIES.length} Pedagogical Models)
-                          </label>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                            {ASSESSMENT_STRATEGIES.map((st) => {
-                              const isSelected = assessMode === st.id;
-                              return (
-                                <button
-                                  key={st.id}
-                                  onClick={() => setAssessMode(st.id)}
-                                  className={
-                                    "p-2.5 rounded-lg border text-left transition flex flex-col justify-between gap-1 " +
-                                    (isSelected
-                                      ? "bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500"
-                                      : "bg-slate-50 border-slate-200 hover:bg-white hover:border-slate-300")
-                                  }
-                                >
-                                  <div>
-                                    <span
-                                      className={
-                                        "inline-block text-[9px] font-bold uppercase px-1.5 py-0.5 rounded mb-1 " +
-                                        (isSelected ? "bg-indigo-600 text-white" : "bg-slate-200 text-slate-700")
-                                      }
-                                    >
-                                      {st.badge}
-                                    </span>
-                                    <div className="text-xs font-bold text-slate-900 leading-snug">{st.shortLabel}</div>
-                                  </div>
-                                  <p className="text-[10.5px] text-slate-600 leading-snug line-clamp-2">{st.description}</p>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* Designer Controls before generation */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-3">
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-700 mb-1">Number of Items</label>
-                            <select
-                              value={assessQuestionCount}
-                              onChange={(e) => setAssessQuestionCount(Number(e.target.value))}
-                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
-                            >
-                              <option value={1}>1 Deep Item + Performance Task</option>
-                              <option value={2}>2 Items + Performance Task</option>
-                              <option value={3}>3 Items + Performance Task</option>
-                              <option value={4}>4 Items + Performance Task</option>
-                            </select>
-                          </div>
-                          <div className="md:col-span-2">
-                            <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                              Instructor Customization / Context Focus (Optional)
-                            </label>
-                            <input
-                              value={assessFocusNote}
-                              onChange={(e) => setAssessFocusNote(e.target.value)}
-                              placeholder="e.g. Emphasize healthcare applications, disallow graphing calculators, or target boundary-value traps..."
-                              className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <span className="text-[11px] text-slate-600">
-                            Selected Strategy: <strong>{activeStrategyMeta.label}</strong>
-                          </span>
-                          <button
-                            onClick={handleGenerateAssessment}
-                            disabled={isGeneratingAssess}
-                            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm"
-                          >
-                            {isGeneratingAssess ? "Generating Assessment..." : "Generate Assessment Draft"}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* SUB-VIEW B: FORMATIVE CLASSROOM STUDIO & INTERACTIVE SANDBOX */}
-                    {stage4SubMode === "classroom" && stage4TargetNode && (
-                      <div className="space-y-4 border-t border-slate-200 pt-4">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
-                            <div>
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-                                Ready-to-Use Classroom Activity
-                              </span>
-                              <h3 className="text-sm font-bold text-slate-900 mt-0.5">
-                                Exit Tickets, Worksheets & Canvas Quiz Banks
-                              </h3>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-1.5">
-                              {[
-                                { id: "exit_ticket", label: "3-Min Exit Ticket" },
-                                { id: "worked_problems", label: "Problem Set + Key" },
-                                { id: "group_activity", label: "Think-Pair-Share" },
-                                { id: "canvas_quiz", label: "Canvas Quiz Bank" }
-                              ].map((act) => (
-                                <button
-                                  key={act.id}
-                                  onClick={() => {
-                                    setOerActivityType(act.id);
-                                    handleGenerateOerClassroomMaterial(act.id);
-                                  }}
-                                  className={
-                                    "px-2.5 py-2 rounded-md text-xs font-semibold border text-left transition " +
-                                    (oerActivityType === act.id
-                                      ? "bg-indigo-50 border-indigo-500 text-indigo-700"
-                                      : "bg-white border-slate-200 text-slate-700 hover:bg-slate-100")
-                                  }
-                                >
-                                  {act.label}
-                                </button>
-                              ))}
-                            </div>
-
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                                Instructor Focus / Custom Context (Optional)
-                              </label>
-                              <input
-                                value={oerCustomNotes}
-                                onChange={(e) => setOerCustomNotes(e.target.value)}
-                                placeholder="e.g. Use healthcare examples, 10-minute group limit..."
-                                className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
-                              />
-                            </div>
-
-                            <div className="flex gap-2">
-                              <button
-                                onClick={() => handleGenerateOerClassroomMaterial(oerActivityType)}
-                                disabled={isGeneratingOerActivity}
-                                className="flex-1 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
-                              >
-                                {isGeneratingOerActivity ? "Drafting..." : "Regenerate Activity"}
-                              </button>
-                              <button
-                                onClick={() => { navigator.clipboard.writeText(oerClassroomOutput); setCopiedOerActivity(true); }}
-                                className="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold"
-                              >
-                                {copiedOerActivity ? "Copied!" : "Copy Text"}
-                              </button>
-                            </div>
-
-                            <pre className="w-full h-64 overflow-auto p-3 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-mono whitespace-pre-wrap leading-relaxed">
-                              {oerClassroomOutput}
-                            </pre>
-                          </div>
-
-                          <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <div>
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                                  Interactive HTML5 Student Sandbox
-                                </span>
-                                <h3 className="text-sm font-bold text-slate-900 mt-0.5">
-                                  Embeddable Concept Micro-Simulation
-                                </h3>
-                              </div>
-                              <div className="flex gap-1.5">
-                                <button
-                                  onClick={handleGenerateCustomSim}
-                                  disabled={isGeneratingSim}
-                                  className="px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                                >
-                                  {isGeneratingSim ? "Building..." : "Refresh"}
-                                </button>
-                                <button
-                                  onClick={() => { navigator.clipboard.writeText(simHtml); setCopiedEmbed(true); }}
-                                  className="px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold"
-                                >
-                                  {copiedEmbed ? "Copied!" : "Copy HTML"}
-                                </button>
-                              </div>
-                            </div>
-
-                            <iframe
-                              title="OER Concept Sandbox"
-                              srcDoc={simHtml}
-                              className="w-full h-80 border border-slate-300 rounded-lg bg-white"
-                              sandbox="allow-scripts"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Interactive Assessment Designer & Student Preview */}
-                  {stage4SubMode === "graded" && generatedAssessment && (
-                    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-5">
-                      <div className="border-b border-slate-200 pb-3 flex items-start justify-between gap-3 flex-wrap">
-                        <div className="flex-1 min-w-[260px]">
-                          <div className="flex items-center gap-2 flex-wrap mb-1">
-                            <span className="text-[11px] font-bold uppercase text-indigo-600">
-                              Bloom Rigor: {generatedAssessment.bloomLevel}
-                            </span>
-                            {generatedAssessment.strategyLabel && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200">
-                                {generatedAssessment.strategyLabel}
-                              </span>
-                            )}
-                            {generatedAssessment.oerSourceCited && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                                Grounded in: {generatedAssessment.oerSourceCited}
-                              </span>
-                            )}
-                          </div>
-
-                          {isEditingAssessment ? (
-                            <input
-                              value={generatedAssessment.title}
-                              onChange={(e) => handleUpdateAssessmentField("title", e.target.value)}
-                              className="w-full px-2.5 py-1 text-base font-bold border border-indigo-300 rounded bg-indigo-50/30 text-slate-900 mt-1"
-                            />
-                          ) : (
-                            <h3 className="text-base font-bold text-slate-900 mt-0.5">{generatedAssessment.title}</h3>
-                          )}
-
-                          {isEditingAssessment ? (
-                            <textarea
-                              rows={2}
-                              value={generatedAssessment.panelJustification}
-                              onChange={(e) => handleUpdateAssessmentField("panelJustification", e.target.value)}
-                              className="w-full mt-1.5 px-2.5 py-1 text-xs border border-slate-300 rounded bg-white text-slate-700"
-                            />
-                          ) : (
-                            <p className="text-xs text-slate-600 mt-1">{generatedAssessment.panelJustification}</p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <button
-                            onClick={() => setIsEditingAssessment((prev) => !prev)}
-                            className={
-                              "px-3 py-1.5 rounded-lg text-xs font-semibold border shadow-sm transition " +
-                              (isEditingAssessment
-                                ? "bg-amber-500 text-white border-amber-600"
-                                : "bg-white hover:bg-slate-50 text-slate-800 border-slate-300")
-                            }
-                          >
-                            {isEditingAssessment ? "✓ Preview Student View" : "✏️ Customize Assessment"}
-                          </button>
-                          <button
-                            onClick={() => {
-                              const md = formatAssessmentAsMarkdown(generatedAssessment, { code: courseCode, title: courseTitle });
-                              navigator.clipboard.writeText(md);
-                              setCopiedAssessmentMd(true);
-                            }}
-                            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold"
-                          >
-                            {copiedAssessmentMd ? "Copied!" : "Copy .md"}
-                          </button>
-                        </div>
-                      </div>
-
-                      {remediationNode && (
-                        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-between gap-3">
-                          <div>
-                            <div className="text-xs font-bold text-amber-900">
-                              Diagnostic Prerequisite Gap Traced → {remediationNode.label}
-                            </div>
-                            <div className="text-[11px] text-amber-800 mt-0.5">
-                              {remediationNode.description}
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => { setSelectedNodeId(remediationNode.id); setActiveTab("graph"); }}
-                            className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-semibold shrink-0"
-                          >
-                            Inspect in Graph →
-                          </button>
-                        </div>
-                      )}
-
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                            {isEditingAssessment
-                              ? "Interactive Item Editor (Edit Stems, Options, Correctness & Remediation Targets)"
-                              : "Diagnostic Items (Click any answer option to test prerequisite remediation)"}
-                          </h4>
-                          {isEditingAssessment && (
-                            <button
-                              onClick={handleAddAssessmentQuestion}
-                              className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                            >
-                              + Add Question
-                            </button>
-                          )}
-                        </div>
-
-                        {generatedAssessment.questions.map((q, qIdx) => {
-                          const chosen = studentAnswers[q.id];
-                          return (
-                            <div key={q.id} className="border border-slate-200 rounded-lg p-4 bg-slate-50/70 space-y-2.5">
-                              {isEditingAssessment ? (
-                                <div className="space-y-2.5">
-                                  <div className="flex items-start gap-2">
-                                    <span className="text-xs font-bold text-indigo-700 pt-1.5">Q{qIdx + 1}.</span>
-                                    <textarea
-                                      rows={2}
-                                      value={q.stem}
-                                      onChange={(e) => handleUpdateQuestionStem(qIdx, e.target.value)}
-                                      className="flex-1 px-2.5 py-1.5 text-xs font-semibold border border-indigo-300 rounded bg-white text-slate-900"
-                                    />
-                                    {generatedAssessment.questions.length > 1 && (
-                                      <button
-                                        onClick={() => handleRemoveAssessmentQuestion(qIdx)}
-                                        className="px-2 py-1 rounded border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold"
-                                        title="Delete question"
-                                      >
-                                        ×
-                                      </button>
-                                    )}
-                                  </div>
-
-                                  <div className="space-y-2 pl-5">
-                                    {q.options.map((opt, optIdx) => (
-                                      <div key={opt.id + "_" + optIdx} className="p-2.5 rounded-lg bg-white border border-slate-200 space-y-1.5">
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                          <span className="font-mono text-xs font-bold text-slate-600">{opt.id})</span>
-                                          <input
-                                            value={opt.text}
-                                            onChange={(e) => handleUpdateQuestionOption(qIdx, optIdx, { text: e.target.value })}
-                                            className="flex-1 min-w-[200px] px-2 py-1 text-xs border border-slate-300 rounded"
-                                          />
-                                          <label className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700 cursor-pointer">
-                                            <input
-                                              type="checkbox"
-                                              checked={!!opt.isCorrect}
-                                              onChange={(e) => handleUpdateQuestionOption(qIdx, optIdx, { isCorrect: e.target.checked })}
-                                            />
-                                            Correct
-                                          </label>
-                                          {q.options.length > 2 && (
-                                            <button
-                                              onClick={() => handleRemoveQuestionOption(qIdx, optIdx)}
-                                              className="text-rose-600 font-bold text-xs px-1"
-                                              title="Remove option"
-                                            >
-                                              ×
-                                            </button>
-                                          )}
-                                        </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                          <input
-                                            value={opt.diagnosis || ""}
-                                            onChange={(e) => handleUpdateQuestionOption(qIdx, optIdx, { diagnosis: e.target.value })}
-                                            placeholder="Diagnostic feedback / rationale..."
-                                            className="px-2 py-1 text-[11px] border border-slate-200 rounded bg-slate-50"
-                                          />
-                                          {!opt.isCorrect && (
-                                            <select
-                                              value={opt.remediateNodeId || ""}
-                                              onChange={(e) => handleUpdateQuestionOption(qIdx, optIdx, { remediateNodeId: e.target.value })}
-                                              className="px-2 py-1 text-[11px] border border-slate-200 rounded bg-slate-50"
-                                            >
-                                              <option value="">Remediate Node (Optional)...</option>
-                                              {graph.nodes.map((n) => (
-                                                <option key={n.id} value={n.id}>Remediate → {n.label}</option>
-                                              ))}
-                                            </select>
-                                          )}
-                                        </div>
-                                      </div>
-                                    ))}
-                                    <button
-                                      onClick={() => handleAddQuestionOption(qIdx)}
-                                      className="text-[11px] font-semibold text-indigo-600 hover:underline"
-                                    >
-                                      + Add Answer Option
-                                    </button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <>
-                                  <div className="text-xs font-bold text-slate-900">
-                                    {qIdx + 1}. {q.stem}
-                                  </div>
-                                  <div className="space-y-1.5">
-                                    {q.options.map((opt) => {
-                                      const isPicked = chosen?.id === opt.id;
-                                      let style = "bg-white border-slate-200 hover:border-indigo-400 text-slate-800";
-                                      if (isPicked) {
-                                        style = opt.isCorrect
-                                          ? "bg-emerald-50 border-emerald-500 text-emerald-900 font-semibold"
-                                          : "bg-rose-50 border-rose-500 text-rose-900 font-semibold";
-                                      }
-                                      return (
-                                        <button
-                                          key={opt.id}
-                                          onClick={() => {
-                                            setStudentAnswers((prev) => ({ ...prev, [q.id]: opt }));
-                                            if (!opt.isCorrect && opt.remediateNodeId) {
-                                              const rem = graph.nodes.find((n) => n.id === opt.remediateNodeId);
-                                              if (rem) setRemediationNode(rem);
-                                            } else if (opt.isCorrect) {
-                                              setRemediationNode(null);
-                                            }
-                                          }}
-                                          className={"w-full text-left p-2.5 rounded-lg border text-xs transition flex items-start gap-2 " + style}
-                                        >
-                                          <span className="font-mono uppercase font-bold">{opt.id})</span>
-                                          <div className="flex-1">
-                                            <div>{opt.text}</div>
-                                            {isPicked && (
-                                              <div className="text-[11px] mt-1 opacity-90">
-                                                {opt.isCorrect ? "✓ " : "⚠ "} {opt.diagnosis}
-                                              </div>
-                                            )}
-                                          </div>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <div className="bg-indigo-50/70 border border-indigo-200 rounded-lg p-4">
-                        <div className="text-xs font-bold text-indigo-900 mb-1">Performance / Synthesis Prompt</div>
-                        {isEditingAssessment ? (
-                          <textarea
-                            rows={3}
-                            value={generatedAssessment.synthesisPrompt}
-                            onChange={(e) => handleUpdateAssessmentField("synthesisPrompt", e.target.value)}
-                            className="w-full px-2.5 py-1.5 text-xs border border-indigo-300 rounded bg-white text-slate-800"
-                          />
-                        ) : (
-                          <p className="text-xs text-indigo-950 leading-relaxed">{generatedAssessment.synthesisPrompt}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-                          {isEditingAssessment ? "Editable Grading Rubric" : "Competency Grading Rubric"}
-                        </h4>
-                        <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                          <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-100 text-slate-700 font-bold">
-                              <tr>
-                                <th className="p-2.5 border-b border-slate-200">Criterion</th>
-                                <th className="p-2.5 border-b border-slate-200">Exemplary</th>
-                                <th className="p-2.5 border-b border-slate-200">Developing</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-200">
-                              {generatedAssessment.rubric.map((r, i) => (
-                                <tr key={i}>
-                                  <td className="p-2.5 font-semibold text-slate-900">
-                                    {isEditingAssessment ? (
-                                      <input
-                                        value={r.criterion}
-                                        onChange={(e) => handleUpdateRubricRow(i, "criterion", e.target.value)}
-                                        className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
-                                      />
-                                    ) : (
-                                      r.criterion
-                                    )}
-                                  </td>
-                                  <td className="p-2.5 text-slate-700">
-                                    {isEditingAssessment ? (
-                                      <input
-                                        value={r.exemplary}
-                                        onChange={(e) => handleUpdateRubricRow(i, "exemplary", e.target.value)}
-                                        className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
-                                      />
-                                    ) : (
-                                      r.exemplary
-                                    )}
-                                  </td>
-                                  <td className="p-2.5 text-slate-600">
-                                    {isEditingAssessment ? (
-                                      <input
-                                        value={r.developing}
-                                        onChange={(e) => handleUpdateRubricRow(i, "developing", e.target.value)}
-                                        className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
-                                      />
-                                    ) : (
-                                      r.developing
-                                    )}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </main>
-            )}
-
-            {/* STAGE 5: CROSS-COURSE ARTICULATION */}
-            {activeTab === "articulation" && (
-              <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
-                <div className="max-w-4xl mx-auto space-y-5">
-                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                    <div className="flex items-start justify-between gap-2 flex-wrap">
-                      <div>
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                          Stage 5 • Cross-Course Sequence Articulation
-                        </span>
-                        <h2 className="text-lg font-bold text-slate-900 mt-0.5">
-                          Bridge {courseCode} ({courseTitle}) → Receiving Sequence Course
-                        </h2>
-                      </div>
-                      <button
-                        onClick={() => {
-                          const inferred = inferNextCourseProposal(courseCode, courseTitle, graph);
-                          setTargetCourseCode(inferred.code);
-                          setTargetCourseTitle(inferred.title);
-                          setTargetCourseDesc(inferred.description);
-                          setArticulationResult(
-                            computeArticulationReport(courseCode, courseTitle, inferred.code, inferred.title, inferred.description, graph)
-                          );
-                        }}
-                        className="px-3 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold"
-                      >
-                        Auto-Infer Next Course
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Receiving IAI Course Code</label>
-                        <input
-                          value={targetCourseCode}
-                          onChange={(e) => setTargetCourseCode(e.target.value)}
-                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Receiving Course Title</label>
-                        <input
-                          value={targetCourseTitle}
-                          onChange={(e) => setTargetCourseTitle(e.target.value)}
-                          className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="mt-3">
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Receiving Course Descriptor</label>
-                      <textarea
-                        rows={4}
-                        value={targetCourseDesc}
-                        onChange={(e) => setTargetCourseDesc(e.target.value)}
-                        className="w-full p-2.5 text-xs border border-slate-300 rounded-md leading-relaxed"
-                      />
-                    </div>
-
-                    <div className="mt-3 flex justify-end">
-                      <button
-                        onClick={handleRunArticulation}
-                        disabled={isMappingArticulation}
-                        className="px-4 py-2 rounded-
+                                      ))}
+                                      {item.coveredNodes.length > 6 && (
+                                        <span className="text-
