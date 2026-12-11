@@ -29,36 +29,69 @@
       Create: "Formulate and construct solutions using"
     };
 
-    function deriveModuleLearningOutcomes(mod, nodes) {
+    function normalizeOutcomeItem(item, idx, modNum) {
+      if (typeof item === "string") {
+        return {
+          id: "mlo_" + modNum + "_" + idx,
+          nodeId: "",
+          origin: "custom",
+          bloom: "Apply",
+          label: "Custom Outcome",
+          statement: item
+        };
+      }
+      if (item && typeof item === "object") {
+        return {
+          id: item.id || ("mlo_" + modNum + "_" + idx),
+          nodeId: item.nodeId || "",
+          origin: item.origin || "iai",
+          bloom: item.bloom || "Apply",
+          label: item.label || "",
+          statement: String(item.statement || item.text || item.description || item.label || "")
+        };
+      }
+      return {
+        id: "mlo_" + modNum + "_" + idx,
+        nodeId: "",
+        origin: "custom",
+        bloom: "Apply",
+        label: "",
+        statement: String(item || "")
+      };
+    }
+
+    function getNormalizedMLOs(mod, nodes) {
       if (Array.isArray(mod.learningOutcomes) && mod.learningOutcomes.length > 0) {
-        return mod.learningOutcomes;
+        return mod.learningOutcomes.map((item, idx) => normalizeOutcomeItem(item, idx, mod.moduleNumber));
       }
       const mapped = (mod.conceptIds || [])
         .map((cid) => nodes.find((n) => n.id === cid))
         .filter(Boolean);
 
       if (mapped.length > 0) {
-        return mapped.map((n) => {
+        return mapped.map((n, idx) => {
           const verb = BLOOM_VERBS[n.bloom] || "Demonstrate mastery of";
           const cleanDesc = (n.description || n.label || "").replace(/\.$/, "");
-          return verb + " " + n.label.toLowerCase() + " (" + cleanDesc + ").";
+          return {
+            id: "mlo_" + mod.moduleNumber + "_" + idx,
+            nodeId: n.id,
+            origin: n.origin || "iai",
+            bloom: n.bloom || "Apply",
+            label: n.label,
+            statement: verb + " " + n.label.toLowerCase() + " (" + cleanDesc + ")."
+          };
         });
       }
       return [
-        "Explain core principles and foundational terminology introduced in " + (mod.title || "this module") + ".",
-        "Apply module concepts accurately to structured practice problems and formative assessments."
+        {
+          id: "mlo_" + mod.moduleNumber + "_0",
+          nodeId: "",
+          origin: "custom",
+          bloom: "Understand",
+          label: "Core Concepts",
+          statement: "Explain core principles and foundational terminology introduced in " + (mod.title || "this module") + "."
+        }
       ];
-    }
-
-    function enrichPlanWithMLOs(plan, nodes) {
-      if (!plan || !Array.isArray(plan.modules)) return plan;
-      return {
-        ...plan,
-        modules: plan.modules.map((m) => ({
-          ...m,
-          learningOutcomes: deriveModuleLearningOutcomes(m, nodes)
-        }))
-      };
     }
 
     function CoursePlanPage() {
@@ -71,12 +104,6 @@
       useEffect(() => {
         setModuleInputDraft(String(studio.desiredModuleCount));
       }, [studio.desiredModuleCount]);
-
-      useEffect(() => {
-        if (studio.generatedModulePlan?.modules?.some((m) => !Array.isArray(m.learningOutcomes) || !m.learningOutcomes.length)) {
-          studio.setGeneratedModulePlan((prev) => enrichPlanWithMLOs(prev, studio.graph.nodes));
-        }
-      }, [studio.generatedModulePlan, studio.graph.nodes]);
 
       const applyModuleCount = (rawVal) => {
         const parsed = parseInt(rawVal, 10);
@@ -94,7 +121,7 @@
           studio.courseModality,
           studio.aiAuditMap
         );
-        studio.setGeneratedModulePlan(enrichPlanWithMLOs(rawPlan, studio.graph.nodes));
+        studio.setGeneratedModulePlan(rawPlan);
       };
 
       const handleGenerateModulePlan = async () => {
@@ -106,10 +133,10 @@
               "Create a " + studio.desiredModuleCount + "-module instructional sequence for:\n" +
               studio.courseCode + ": " + studio.courseTitle + "\nModality: " + studio.courseModality + "\n" +
               "Concepts:\n" + studio.graph.nodes.map((n) => n.id + ": " + n.label + " (Bloom: " + n.bloom + " — " + n.description + ")").join("\n") + "\n" +
-              'Return JSON: { "modules": [{ "moduleNumber": 1, "title": "...", "pacing": "...", "conceptIds": ["..."], "learningOutcomes": ["Students will be able to ..."], "oerReadings": ["..."], "activeLearning": "...", "formativeCheck": "..." }] }';
+              'Return JSON: { "modules": [{ "moduleNumber": 1, "title": "...", "pacing": "...", "conceptIds": ["..."], "learningOutcomes": [{ "bloom": "Apply", "label": "...", "statement": "Students will be able to ..." }], "oerReadings": ["..."], "activeLearning": "...", "formativeCheck": "..." }] }';
             const res = await studio.callGeminiJson(prompt);
             if (res?.data?.modules?.length) {
-              studio.setGeneratedModulePlan(enrichPlanWithMLOs(res.data, studio.graph.nodes));
+              studio.setGeneratedModulePlan(res.data);
               studio.setStatusBanner("Generated " + res.data.modules.length + "-module course sequence with Module Learning Outcomes.");
               setIsPlanningCourse(false);
               return;
@@ -124,7 +151,7 @@
             studio.courseModality,
             studio.aiAuditMap
           );
-          studio.setGeneratedModulePlan(enrichPlanWithMLOs(plan, studio.graph.nodes));
+          studio.setGeneratedModulePlan(plan);
           studio.setStatusBanner("Rebuilt " + plan.modules.length + "-module course sequence with Module Learning Outcomes.");
         } finally {
           setIsPlanningCourse(false);
@@ -143,15 +170,15 @@
           mod,
           studio.aiAuditMap
         );
-        studio.setGeneratedModulePlan(enrichPlanWithMLOs(rawPlan, studio.graph.nodes));
+        studio.setGeneratedModulePlan(rawPlan);
       };
 
       const startEditingModule = (mod) => {
         setEditingModuleNum(mod.moduleNumber);
         setModuleDraft({
           ...mod,
-          learningOutcomes: [...deriveModuleLearningOutcomes(mod, studio.graph.nodes)],
-          oerReadings: [...(mod.oerReadings || [])]
+          learningOutcomes: getNormalizedMLOs(mod, studio.graph.nodes).map((item) => ({ ...item })),
+          oerReadings: [...(mod.oerReadings || [])].map((r) => (typeof r === "string" ? r : String(r?.title || r || "")))
         });
       };
 
@@ -159,12 +186,18 @@
         if (!moduleDraft) return;
         const cleanedDraft = {
           ...moduleDraft,
-          title: moduleDraft.title.trim() || "Module " + moduleDraft.moduleNumber,
-          pacing: moduleDraft.pacing.trim() || "Week " + moduleDraft.moduleNumber,
-          learningOutcomes: moduleDraft.learningOutcomes.map((s) => s.trim()).filter(Boolean),
-          oerReadings: moduleDraft.oerReadings.map((s) => s.trim()).filter(Boolean),
-          activeLearning: moduleDraft.activeLearning.trim(),
-          formativeCheck: moduleDraft.formativeCheck.trim()
+          title: String(moduleDraft.title || "").trim() || "Module " + moduleDraft.moduleNumber,
+          pacing: String(moduleDraft.pacing || "").trim() || "Week " + moduleDraft.moduleNumber,
+          learningOutcomes: moduleDraft.learningOutcomes
+            .map((item, idx) => ({
+              ...item,
+              id: item.id || ("mlo_" + moduleDraft.moduleNumber + "_" + idx),
+              statement: String(item.statement || "").trim()
+            }))
+            .filter((item) => item.statement.length > 0),
+          oerReadings: moduleDraft.oerReadings.map((s) => String(s || "").trim()).filter(Boolean),
+          activeLearning: String(moduleDraft.activeLearning || "").trim(),
+          formativeCheck: String(moduleDraft.formativeCheck || "").trim()
         };
         studio.setGeneratedModulePlan((prev) => ({
           ...prev,
@@ -254,7 +287,7 @@
               <div className="space-y-4">
                 {(studio.generatedModulePlan?.modules || []).map((mod) => {
                   const isEditing = editingModuleNum === mod.moduleNumber && moduleDraft;
-                  const mlos = deriveModuleLearningOutcomes(mod, studio.graph.nodes);
+                  const mlos = getNormalizedMLOs(mod, studio.graph.nodes);
 
                   return (
                     <div key={mod.moduleNumber} className={"bg-white border rounded-xl p-4 shadow-sm space-y-3 " + (isEditing ? "border-indigo-400 ring-2 ring-indigo-100" : "border-slate-200")}>
@@ -294,9 +327,14 @@
                             <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-800 mb-1.5">
                               Module Learning Outcomes (Upon completion, students will be able to:)
                             </div>
-                            <ul className="list-disc pl-4 space-y-1 text-slate-800">
+                            <ul className="space-y-1.5 text-slate-800">
                               {mlos.map((outcome, idx) => (
-                                <li key={idx} className="leading-relaxed">{outcome}</li>
+                                <li key={outcome.id || idx} className="flex items-start gap-2 leading-relaxed">
+                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white border border-indigo-200 text-indigo-700 shrink-0 mt-0.5">
+                                    {outcome.bloom}
+                                  </span>
+                                  <span>{outcome.statement}</span>
+                                </li>
                               ))}
                             </ul>
                           </div>
@@ -305,16 +343,18 @@
                             <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg p-3">
                               <div className="text-[10px] font-bold uppercase text-emerald-800 mb-1">OER Readings & Media</div>
                               <ul className="list-disc pl-4 space-y-1 text-slate-800">
-                                {(mod.oerReadings || []).map((r, i) => <li key={i}>{r}</li>)}
+                                {(mod.oerReadings || []).map((r, i) => (
+                                  <li key={i}>{typeof r === "string" ? r : String(r?.title || r || "")}</li>
+                                ))}
                               </ul>
                             </div>
                             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
                               <div className="text-[10px] font-bold uppercase text-slate-600 mb-1">Active Learning Activity</div>
-                              <p className="text-slate-800 leading-relaxed">{mod.activeLearning}</p>
+                              <p className="text-slate-800 leading-relaxed">{String(mod.activeLearning || "")}</p>
                             </div>
                             <div className="bg-amber-50/60 border border-amber-200 rounded-lg p-3">
                               <div className="text-[10px] font-bold uppercase text-amber-800 mb-1">Formative Check</div>
-                              <p className="text-slate-800 leading-relaxed">{mod.formativeCheck}</p>
+                              <p className="text-slate-800 leading-relaxed">{String(mod.formativeCheck || "")}</p>
                             </div>
                           </div>
                         </>
@@ -362,21 +402,37 @@
                               <label className="text-[10px] font-bold uppercase text-indigo-800">Module Learning Outcomes</label>
                               <button
                                 type="button"
-                                onClick={() => setModuleDraft({ ...moduleDraft, learningOutcomes: [...moduleDraft.learningOutcomes, ""] })}
+                                onClick={() => setModuleDraft({
+                                  ...moduleDraft,
+                                  learningOutcomes: [
+                                    ...moduleDraft.learningOutcomes,
+                                    { id: "mlo_" + moduleDraft.moduleNumber + "_" + Date.now().toString(36), nodeId: "", origin: "custom", bloom: "Apply", label: "Custom Outcome", statement: "" }
+                                  ]
+                                })}
                                 className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-semibold"
                               >
                                 + Add Outcome
                               </button>
                             </div>
                             {moduleDraft.learningOutcomes.map((mlo, idx) => (
-                              <div key={idx} className="flex gap-1.5 items-center">
-                                <span className="text-[11px] font-bold text-indigo-700 w-5">{idx + 1}.</span>
+                              <div key={mlo.id || idx} className="flex gap-1.5 items-center">
+                                <select
+                                  value={mlo.bloom || "Apply"}
+                                  onChange={(e) => {
+                                    const next = [...moduleDraft.learningOutcomes];
+                                    next[idx] = { ...next[idx], bloom: e.target.value };
+                                    setModuleDraft({ ...moduleDraft, learningOutcomes: next });
+                                  }}
+                                  className="px-2 py-1.5 border border-slate-300 rounded-md bg-white text-[11px] font-semibold text-indigo-700"
+                                >
+                                  {Object.keys(BLOOM_VERBS).map((b) => <option key={b} value={b}>{b}</option>)}
+                                </select>
                                 <input
-                                  value={mlo}
+                                  value={mlo.statement}
                                   placeholder="Students will be able to..."
                                   onChange={(e) => {
                                     const next = [...moduleDraft.learningOutcomes];
-                                    next[idx] = e.target.value;
+                                    next[idx] = { ...next[idx], statement: e.target.value };
                                     setModuleDraft({ ...moduleDraft, learningOutcomes: next });
                                   }}
                                   className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-md bg-white"
