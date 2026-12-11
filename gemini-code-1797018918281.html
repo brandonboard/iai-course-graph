@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3. Align OER — IAI OER Course-Building Studio</title>
+  <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"></script>
+  <script crossorigin src="[https://unpkg.com/react@18/umd/react.production.min.js](https://unpkg.com/react@18/umd/react.production.min.js)"></script>
+  <script crossorigin src="[https://unpkg.com/react-dom@18/umd/react-dom.production.min.js](https://unpkg.com/react-dom@18/umd/react-dom.production.min.js)"></script>
+  <script src="[https://unpkg.com/@babel/standalone/babel.min.js](https://unpkg.com/@babel/standalone/babel.min.js)"></script>
+  <script src="assets/curriculum-engine.js"></script>
+  <script src="assets/studio-store.js"></script>
+  <script type="text/babel" src="assets/studio-shell.js"></script>
+  <style>html, body, #root { height: 100%; margin: 0; font-family: system-ui, -apple-system, sans-serif; }</style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useRef } = React;
+    const E = window.IAIEngine;
+
+    function OerAlignPage() {
+      const studio = window.useStudioWorkspace(820);
+      const [newOerForm, setNewOerForm] = useState({ title: "", author: "", license: "CC BY 4.0", url: "", content: "" });
+      const [isAuditingOerDepth, setIsAuditingOerDepth] = useState(false);
+      const pressbooksInputRef = useRef(null);
+      const oerFileInputRef = useRef(null);
+
+      const chapterDepthRanking = useMemo(() => {
+        return studio.oerSources
+          .map((src) => {
+            const coveredNodes = [];
+            let cumulativeDepth = 0, fullCount = 0, partialCount = 0;
+            studio.graph.nodes.forEach((n) => {
+              const matchInSrc = studio.nodeOerAuditMap[n.id]?.matches?.find((m) => m.sourceId === src.id);
+              if (matchInSrc) {
+                coveredNodes.push({ nodeId: n.id, label: n.label, tier: matchInSrc.tier, depthScore: matchInSrc.depthScore || 50 });
+                cumulativeDepth += matchInSrc.depthScore || 50;
+                if (matchInSrc.tier === "full") fullCount += 1;
+                else partialCount += 1;
+              }
+            });
+            coveredNodes.sort((a, b) => b.depthScore - a.depthScore);
+            return { source: src, coveredNodes, fullCount, partialCount, avgDepth: coveredNodes.length ? Math.round(cumulativeDepth / coveredNodes.length) : 0, cumulativeDepth };
+          })
+          .sort((a, b) => (b.fullCount - a.fullCount) || (b.cumulativeDepth - a.cumulativeDepth));
+      }, [studio.oerSources, studio.graph.nodes, studio.nodeOerAuditMap]);
+
+      const handleAddOerSource = () => {
+        if (!newOerForm.title.trim() || !newOerForm.content.trim()) return;
+        const added = {
+          id: "oer_" + Date.now().toString(36),
+          title: newOerForm.title.trim(),
+          author: newOerForm.author.trim() || "OER Contributor",
+          license: newOerForm.license,
+          url: E.normalizeExternalUrl(newOerForm.url),
+          content: newOerForm.content.trim()
+        };
+        const updated = [added, ...studio.oerSources];
+        studio.setOerSources(updated);
+        studio.setAiAuditMap({});
+        studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, updated);
+        setNewOerForm({ title: "", author: "", license: "CC BY 4.0", url: "", content: "" });
+        studio.setStatusBanner('Added & audited "' + added.title + '" across all stages.');
+      };
+
+      const handleUploadOerFile = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const isXml = /\.xml$/i.test(file.name);
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const text = String(ev.target?.result || "");
+          if (isXml) {
+            try {
+              const { bookTitle, sources } = E.parsePressbooksXmlToSources(text, file.name.replace(/\.xml$/i, ""));
+              const updated = [...sources, ...studio.oerSources];
+              studio.setOerSources(updated);
+              studio.setAiAuditMap({});
+              studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, updated);
+              studio.setStatusBanner("Imported " + sources.length + ' chapters from Pressbooks XML ("' + bookTitle + '").');
+            } catch (err) {
+              studio.setStatusBanner("Pressbooks XML import error: " + err.message);
+            }
+          } else {
+            setNewOerForm((prev) => ({ ...prev, title: prev.title || file.name.replace(/\.[^.]+$/, ""), content: text.slice(0, 28000) }));
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = "";
+      };
+
+      const handleRemoveOerSource = (id) => {
+        const updated = studio.oerSources.filter((s) => s.id !== id);
+        studio.setOerSources(updated);
+        studio.setAiAuditMap({});
+        studio.syncDownstreamStages(studio.courseCode, studio.courseTitle, studio.graph, updated);
+      };
+
+      return (
+        <window.StudioShell activePage="oer" studio={studio}>
+          <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
+            <div className="max-w-4xl mx-auto space-y-5">
+              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                      Stage 3 • Align Open Educational Resources & Depth-Ranked Audit
+                    </span>
+                    <h2 className="text-lg font-bold text-slate-900 mt-0.5">
+                      Adopt & Audit OER Chapters for {studio.courseCode} ({studio.courseTitle})
+                    </h2>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <input ref={pressbooksInputRef} type="file" accept=".xml" onChange={handleUploadOerFile} className="hidden" />
+                    <input ref={oerFileInputRef} type="file" accept=".txt,.md,.csv" onChange={handleUploadOerFile} className="hidden" />
+                    <button onClick={() => pressbooksInputRef.current?.click()} className="px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold shadow-sm">
+                      📚 Import Pressbooks XML
+                    </button>
+                    <button onClick={() => oerFileInputRef.current?.click()} className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
+                      Upload .txt / .md
+                    </button>
+                    <a href="studio.html" className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm">
+                      Next: 4. Assessments →
+                    </a>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                  <input value={newOerForm.title} onChange={(e) => setNewOerForm({ ...newOerForm, title: e.target.value })} placeholder="OER Book / Chapter Title..." className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md" />
+                  <input value={newOerForm.author} onChange={(e) => setNewOerForm({ ...newOerForm, author: e.target.value })} placeholder="Author(s)..." className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md" />
+                  <select value={newOerForm.license} onChange={(e) => setNewOerForm({ ...newOerForm, license: e.target.value })} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white">
+                    <option value="CC BY 4.0">CC BY 4.0</option>
+                    <option value="CC BY-SA 4.0">CC BY-SA 4.0</option>
+                    <option value="CC BY-NC 4.0">CC BY-NC 4.0</option>
+                    <option value="CC BY-NC-SA 4.0">CC BY-NC-SA 4.0</option>
+                    <option value="CC0 1.0 Public Domain">CC0 1.0 Public Domain</option>
+                  </select>
+                </div>
+
+                <input value={newOerForm.url} onChange={(e) => setNewOerForm({ ...newOerForm, url: e.target.value })} placeholder="Source URL ([https://openstax.org/](https://openstax.org/)...)" className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md" />
+                <textarea rows={4} value={newOerForm.content} onChange={(e) => setNewOerForm({ ...newOerForm, content: e.target.value })} placeholder="Paste OER chapter text, definitions, or worked examples..." className="w-full p-2.5 text-xs border border-slate-300 rounded-md" />
+
+                <div className="flex justify-end">
+                  <button onClick={handleAddOerSource} disabled={!newOerForm.title.trim() || !newOerForm.content.trim()} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-xs font-semibold">
+                    + Add OER Chapter & Audit Depth
+                  </button>
+                </div>
+              </div>
+
+              {chapterDepthRanking.length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+                  <h3 className="text-sm font-bold text-slate-900">Depth-Ranked OER Chapter Index ({studio.oerSources.length} Chapters)</h3>
+                  <div className="space-y-2">
+                    {chapterDepthRanking.map((item, idx) => (
+                      <div key={item.source.id} className="border border-slate-200 rounded-lg p-3 bg-slate-50/70 flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-white">#{idx + 1}</span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-600 text-white">{item.fullCount} Primary</span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500 text-white">{item.partialCount} Supporting</span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white border border-slate-200">{item.source.license}</span>
+                          </div>
+                          <div className="text-xs font-bold text-slate-900 mt-1">{item.source.title}</div>
+                        </div>
+                        <button onClick={() => handleRemoveOerSource(item.source.id)} className="text-xs text-rose-600 hover:underline font-semibold">Remove</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-2.5">
+                <h3 className="text-sm font-bold text-slate-900">Outcome-by-Outcome OER Depth Audit</h3>
+                {studio.graph.nodes.map((n) => {
+                  const audit = studio.nodeOerAuditMap[n.id] || { status: "uncovered", rationale: "", matches: [] };
+                  return (
+                    <div key={n.id} className={"p-3 rounded-lg border space-y-1 " + (audit.status === "full" ? "bg-emerald-50/40 border-emerald-200" : audit.status === "partial" ? "bg-amber-50/50 border-amber-200" : "bg-slate-50 border-slate-200")}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className={"text-[10px] font-bold px-2 py-0.5 rounded " + (audit.status === "full" ? "bg-emerald-600 text-white" : audit.status === "partial" ? "bg-amber-500 text-white" : "bg-slate-300 text-slate-800")}>
+                            {audit.status.toUpperCase()}
+                          </span>
+                          <span className="text-xs font-bold text-slate-900">{n.label}</span>
+                        </div>
+                        <a href="studio.html" onClick={() => studio.setAssessTargetId(n.id)} className="text-[11px] font-semibold text-indigo-700 hover:underline">
+                          Build Assessment →
+                        </a>
+                      </div>
+                      <p className="text-[11px] text-slate-700">{audit.rationale}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </main>
+        </window.StudioShell>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<OerAlignPage/>);
+  </script>
+</body>
+</html>

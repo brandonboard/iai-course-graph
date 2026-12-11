@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4. Assessments & Studio — IAI OER Course-Building Studio</title>
+  <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"></script>
+  <script crossorigin src="[https://unpkg.com/react@18/umd/react.production.min.js](https://unpkg.com/react@18/umd/react.production.min.js)"></script>
+  <script crossorigin src="[https://unpkg.com/react-dom@18/umd/react-dom.production.min.js](https://unpkg.com/react-dom@18/umd/react-dom.production.min.js)"></script>
+  <script src="[https://unpkg.com/@babel/standalone/babel.min.js](https://unpkg.com/@babel/standalone/babel.min.js)"></script>
+  <script src="assets/curriculum-engine.js"></script>
+  <script src="assets/studio-store.js"></script>
+  <script type="text/babel" src="assets/studio-shell.js"></script>
+  <style>html, body, #root { height: 100%; margin: 0; font-family: system-ui, -apple-system, sans-serif; }</style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+    const E = window.IAIEngine;
+
+    function AssessmentStudioPage() {
+      const studio = window.useStudioWorkspace(820);
+      const [subMode, setSubMode] = useState("graded");
+      const [assessMode, setAssessMode] = useState("diagnostic");
+      const [questionCount, setQuestionCount] = useState(2);
+      const [focusNote, setFocusNote] = useState("");
+      const [isEditingAssess, setIsEditingAssess] = useState(false);
+      const [copiedMd, setCopiedMd] = useState(false);
+      const [studentAnswers, setStudentAnswers] = useState({});
+      const [remediationNode, setRemediationNode] = useState(null);
+
+      const [simHtml, setSimHtml] = useState("");
+      const [copiedEmbed, setCopiedEmbed] = useState(false);
+      const [activityType, setActivityType] = useState("exit_ticket");
+      const [classroomOutput, setClassroomOutput] = useState("");
+
+      const targetNode = useMemo(
+        () => studio.graph.nodes.find((n) => n.id === studio.assessTargetId) || studio.graph.nodes[0] || null,
+        [studio.graph.nodes, studio.assessTargetId]
+      );
+
+      const targetPrereqs = useMemo(() => {
+        if (!targetNode) return [];
+        return studio.graph.edges.filter((e) => e.target === targetNode.id).map((e) => studio.graph.nodes.find((n) => n.id === e.source)).filter(Boolean);
+      }, [targetNode, studio.graph]);
+
+      useEffect(() => {
+        if (targetNode) {
+          const matches = studio.nodeOerAuditMap[targetNode.id]?.matches || [];
+          setSimHtml(E.buildConceptSpecificSimHtml(targetNode, { code: studio.courseCode, title: studio.courseTitle }, targetPrereqs));
+          setClassroomOutput(E.buildLocalClassroomResource(activityType, targetNode, { code: studio.courseCode, title: studio.courseTitle }, targetPrereqs, "", matches));
+        }
+      }, [targetNode, studio.courseCode, studio.courseTitle, activityType]);
+
+      const handleGenerateAssessment = async () => {
+        if (!targetNode) return;
+        const matchedOer = studio.nodeOerAuditMap[targetNode.id]?.matches || [];
+        setStudentAnswers({});
+        setRemediationNode(null);
+        studio.setGeneratedAssessment(
+          E.generateLocalAssessment(assessMode, targetNode, { code: studio.courseCode, title: studio.courseTitle }, studio.graph, matchedOer, { questionCount, focusNote })
+        );
+      };
+
+      const assessment = studio.generatedAssessment;
+
+      return (
+        <window.StudioShell activePage="studio" studio={studio}>
+          <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
+            <div className="max-w-4xl mx-auto space-y-5">
+              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Stage 4 • Source-Grounded Assessments & Classroom Studio</span>
+                    <h2 className="text-lg font-bold text-slate-900 mt-0.5">Build Assessments, Rubrics & Interactive HTML5 Simulators</h2>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200">
+                      <button onClick={() => setSubMode("graded")} className={"px-3 py-1.5 rounded-md text-xs font-semibold " + (subMode === "graded" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-600")}>
+                        Graded Assessments
+                      </button>
+                      <button onClick={() => setSubMode("classroom")} className={"px-3 py-1.5 rounded-md text-xs font-semibold " + (subMode === "classroom" ? "bg-white text-emerald-700 shadow-sm" : "text-slate-600")}>
+                        Classroom & Simulators
+                      </button>
+                    </div>
+                    <a href="articulation.html" className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold">Next: 5. Articulation →</a>
+                  </div>
+                </div>
+
+                <select
+                  value={studio.assessTargetId}
+                  onChange={(e) => { studio.setAssessTargetId(e.target.value); studio.setSelectedNodeId(e.target.value); setIsEditingAssess(false); }}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-semibold"
+                >
+                  {studio.graph.nodes.map((n) => (
+                    <option key={n.id} value={n.id}>[{n.origin === "subconcept" ? "Subconcept" : "IAI Outcome"}] {n.label} (Bloom: {n.bloom})</option>
+                  ))}
+                </select>
+
+                {subMode === "graded" ? (
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 items-end">
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Assessment Strategy</label>
+                      <select value={assessMode} onChange={(e) => setAssessMode(e.target.value)} className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-semibold">
+                        {E.ASSESSMENT_STRATEGIES.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">Items</label>
+                      <select value={questionCount} onChange={(e) => setQuestionCount(Number(e.target.value))} className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-semibold">
+                        {[1, 2, 3, 4].map((c) => <option key={c} value={c}>{c} Items</option>)}
+                      </select>
+                    </div>
+                    <button onClick={handleGenerateAssessment} className="w-full py-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">
+                      ✨ Generate Assessment
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <select value={activityType} onChange={(e) => setActivityType(e.target.value)} className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white font-semibold">
+                      <option value="exit_ticket">3-Minute Formative Exit Ticket</option>
+                      <option value="worked_problems">Scaffolded Classroom Problem Set</option>
+                      <option value="group_activity">15-Minute Think-Pair-Share Lab</option>
+                      <option value="canvas_quiz_bank">Canvas / LMS Quiz Bank</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {subMode === "graded" && assessment && (
+                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+                  <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">{assessment.title}</h3>
+                      <p className="text-xs text-slate-600 mt-1">{assessment.panelJustification}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button onClick={() => setIsEditingAssess((p) => !p)} className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">
+                        {isEditingAssess ? "✓ Done" : "✏️ Edit"}
+                      </button>
+                      <button
+                        onClick={() => { navigator.clipboard.writeText(E.formatAssessmentAsMarkdown(assessment, { code: studio.courseCode, title: studio.courseTitle })); setCopiedMd(true); }}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                      >
+                        {copiedMd ? "Copied!" : "Copy .md"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {assessment.questions?.map((q, qIdx) => {
+                    const chosenOptId = studentAnswers[q.id];
+                    const chosenOpt = q.options?.find((o) => o.id === chosenOptId);
+                    return (
+                      <div key={q.id} className="border border-slate-200 rounded-lg p-4 bg-slate-50 space-y-2">
+                        {isEditingAssess ? (
+                          <textarea
+                            rows={2}
+                            value={q.stem}
+                            onChange={(e) => studio.setGeneratedAssessment((prev) => {
+                              const qs = [...prev.questions];
+                              qs[qIdx] = { ...qs[qIdx], stem: e.target.value };
+                              return { ...prev, questions: qs };
+                            })}
+                            className="w-full p-2 text-xs font-semibold border border-slate-300 rounded bg-white"
+                          />
+                        ) : (
+                          <div className="text-xs font-bold text-slate-900">Q{qIdx + 1}. {q.stem}</div>
+                        )}
+                        <div className="space-y-1.5">
+                          {q.options?.map((opt) => (
+                            <button
+                              key={opt.id}
+                              onClick={() => {
+                                setStudentAnswers((prev) => ({ ...prev, [q.id]: opt.id }));
+                                setRemediationNode(!opt.isCorrect && opt.remediateNodeId ? studio.graph.nodes.find((n) => n.id === opt.remediateNodeId) : null);
+                              }}
+                              className={"w-full text-left px-3 py-2 rounded-md border text-xs flex justify-between " + (chosenOptId === opt.id ? (opt.isCorrect ? "bg-emerald-50 border-emerald-500 font-semibold" : "bg-rose-50 border-rose-500 font-semibold") : "bg-white border-slate-200")}
+                            >
+                              <span>{opt.id.toUpperCase()}. {opt.text}</span>
+                            </button>
+                          ))}
+                        </div>
+                        {chosenOpt && (
+                          <div className={"p-2.5 rounded text-xs " + (chosenOpt.isCorrect ? "bg-emerald-100 text-emerald-900" : "bg-amber-50 border border-amber-200 text-amber-900")}>
+                            <strong>Feedback:</strong> {chosenOpt.diagnosis}
+                            {remediationNode && (
+                              <a href="index.html" onClick={() => studio.setSelectedNodeId(remediationNode.id)} className="ml-2 underline font-bold text-indigo-700">
+                                Jump to {remediationNode.label} on Course Map →
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  <div className="bg-indigo-50/70 border border-indigo-200 rounded-lg p-4">
+                    <h4 className="text-xs font-bold text-indigo-900 mb-1">{E.assessedPromptHeader(assessment.mode)}</h4>
+                    <p className="text-xs text-indigo-950">{assessment.synthesisPrompt}</p>
+                  </div>
+                </div>
+              )}
+
+              {subMode === "classroom" && (
+                <div className="space-y-5">
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+                    <h3 className="text-sm font-bold text-slate-900">Classroom Handout ({targetNode?.label})</h3>
+                    <textarea rows={10} value={classroomOutput} onChange={(e) => setClassroomOutput(e.target.value)} className="w-full p-3 text-xs font-mono border border-slate-300 rounded-lg bg-slate-50" />
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900">Embeddable HTML5 Interactive Micro-Simulation</h3>
+                      <button
+                        onClick={() => { navigator.clipboard.writeText('<iframe srcdoc="' + simHtml.replace(/"/g, "&quot;") + '" width="100%" height="360" style="border:none;"></iframe>'); setCopiedEmbed(true); }}
+                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                      >
+                        {copiedEmbed ? "Copied!" : "Copy Canvas Iframe"}
+                      </button>
+                    </div>
+                    <iframe title="Sandbox" srcDoc={simHtml} className="w-full h-80 border border-slate-200 rounded-lg" sandbox="allow-scripts" />
+                  </div>
+                </div>
+              )}
+            </div>
+          </main>
+        </window.StudioShell>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<AssessmentStudioPage/>);
+  </script>
+</body>
+</html>
