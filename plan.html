@@ -18,7 +18,8 @@
 
   <script type="text/babel">
     const { useState, useEffect, useMemo } = React;
-    const E = window.IAIEngine;
+    const E = window.IAIEngine || {};
+    const WORKSPACE_STORAGE_KEY = E.STORAGE_KEY || "iai_oer_studio_workspace_v8";
 
     const BLOOM_VERBS = {
       Remember: "Define and identify",
@@ -46,6 +47,15 @@
             .filter((w) => w.length >= 4 && !STOP_WORDS.has(w))
         )
       );
+    }
+
+    function readLatestStorageSnapshot() {
+      try {
+        const raw = localStorage.getItem(WORKSPACE_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
     }
 
     function normalizeOutcomeItem(item, idx, modNum) {
@@ -270,45 +280,93 @@
       const [moduleInputDraft, setModuleInputDraft] = useState(String(studio.desiredModuleCount || 8));
       const [editingModuleNum, setEditingModuleNum] = useState(null);
       const [moduleDraft, setModuleDraft] = useState(null);
+      const [storageTick, setStorageTick] = useState(0);
 
       useEffect(() => {
         setModuleInputDraft(String(studio.desiredModuleCount));
       }, [studio.desiredModuleCount]);
 
+      // Refresh from localStorage on mount, window focus, or cross-tab storage event so OER updates appear immediately
+      useEffect(() => {
+        const refreshFromStorage = () => {
+          const snap = readLatestStorageSnapshot();
+          if (Array.isArray(snap.oerSources)) {
+            studio.setOerSources(snap.oerSources);
+          }
+          if (snap.aiAuditMap && typeof snap.aiAuditMap === "object") {
+            studio.setAiAuditMap(snap.aiAuditMap);
+          }
+          setStorageTick((t) => t + 1);
+        };
+        refreshFromStorage();
+        window.addEventListener("focus", refreshFromStorage);
+        window.addEventListener("storage", refreshFromStorage);
+        return () => {
+          window.removeEventListener("focus", refreshFromStorage);
+          window.removeEventListener("storage", refreshFromStorage);
+        };
+      }, []);
+
+      const latestSnapshot = useMemo(() => readLatestStorageSnapshot(), [storageTick, studio.oerSources, studio.aiAuditMap]);
+      const activeOerSources = studio.oerSources?.length ? studio.oerSources : (latestSnapshot.oerSources || []);
       const mergedAuditMap = useMemo(
-        () => ({ ...(studio.nodeOerAuditMap || {}), ...(studio.aiAuditMap || {}) }),
-        [studio.nodeOerAuditMap, studio.aiAuditMap]
+        () => ({ ...(studio.nodeOerAuditMap || {}), ...(latestSnapshot.aiAuditMap || {}), ...(studio.aiAuditMap || {}) }),
+        [studio.nodeOerAuditMap, latestSnapshot.aiAuditMap, studio.aiAuditMap]
       );
 
-      // Auto-heal any blank Active Learning or Formative Check fields without overwriting custom professor edits
+      // Persist generatedModulePlan directly to localStorage so AI & custom fields never disappear across navigation
+      const savePlanSafely = (nextPlan) => {
+        studio.setGeneratedModulePlan(nextPlan);
+        try {
+          const snap = readLatestStorageSnapshot();
+          snap.generatedModulePlan = nextPlan;
+          localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(snap));
+        } catch (e) {}
+      };
+
+      // Hydrate any empty Active Learning or Formative Check fields immediately on load without overwriting existing content
       useEffect(() => {
         const mods = studio.generatedModulePlan?.modules;
         if (!Array.isArray(mods) || !mods.length) return;
-        const hasMissingFields = mods.some((m) => !String(m.activeLearning || "").trim() || !String(m.formativeCheck || "").trim());
-        if (!hasMissingFields) return;
+        const hasBlankFields = mods.some(
+          (m) => !String(m.activeLearning || "").trim() || !String(m.formativeCheck || "").trim()
+        );
+        if (!hasBlankFields) return;
 
         const fallbackPlan = E.buildLocalModulePlan(
           studio.courseCode,
           studio.courseTitle,
           studio.graph,
-          studio.oerSources,
+          activeOerSources,
           mods.length,
           studio.courseModality,
           mergedAuditMap
         );
 
-        studio.setGeneratedModulePlan((prev) => ({
-          ...prev,
-          modules: prev.modules.map((m, idx) => {
+        const healedPlan = {
+          ...studio.generatedModulePlan,
+          modules: mods.map((m, idx) => {
             const fb = fallbackPlan?.modules?.[idx] || {};
+            const conceptLabel = (m.conceptIds || [])
+              .map((cid) => studio.graph.nodes.find((n) => n.id === cid)?.label)
+              .filter(Boolean)
+              .join(", ") || m.title;
             return {
               ...m,
-              activeLearning: String(m.activeLearning || "").trim() || fb.activeLearning || "Guided collaborative problem-solving workshop applying module concepts.",
-              formativeCheck: String(m.formativeCheck || "").trim() || fb.formativeCheck || "End-of-module concept check and worked reflection prompt."
+              activeLearning:
+                String(m.activeLearning || "").trim() ||
+                String(fb.activeLearning || "").trim() ||
+                "Collaborative problem-solving workshop and guided application activity focused on " + conceptLabel + ".",
+              formativeCheck:
+                String(m.formativeCheck || "").trim() ||
+                String(fb.formativeCheck || "").trim() ||
+                "Exit reflection and diagnostic concept check verifying student mastery of " + conceptLabel + "."
             };
           })
-        }));
-      }, [studio.generatedModulePlan]);
+        };
+
+        savePlanSafely(healedPlan);
+      }, [studio.generatedModulePlan, studio.graph.nodes]);
 
       const applyModuleCount = (rawVal) => {
         const parsed = parseInt(rawVal, 10);
@@ -321,12 +379,12 @@
           studio.courseCode,
           studio.courseTitle,
           studio.graph,
-          studio.oerSources,
+          activeOerSources,
           count,
           studio.courseModality,
           mergedAuditMap
         );
-        studio.setGeneratedModulePlan(rawPlan);
+        savePlanSafely(rawPlan);
       };
 
       const handleGenerateModulePlan = async () => {
@@ -341,8 +399,8 @@
               'Return JSON: { "modules": [{ "moduleNumber": 1, "title": "...", "pacing": "...", "conceptIds": ["..."], "learningOutcomes": [{ "bloom": "Apply", "label": "...", "statement": "Students will be able to ..." }], "oerReadings": ["..."], "activeLearning": "...", "formativeCheck": "..." }] }';
             const res = await studio.callGeminiJson(prompt);
             if (res?.data?.modules?.length) {
-              studio.setGeneratedModulePlan(res.data);
-              studio.setStatusBanner("Generated " + res.data.modules.length + "-module course sequence with Module Learning Outcomes.");
+              savePlanSafely(res.data);
+              studio.setStatusBanner("Generated " + res.data.modules.length + "-module course sequence with Gemini.");
               setIsPlanningCourse(false);
               return;
             }
@@ -351,13 +409,13 @@
             studio.courseCode,
             studio.courseTitle,
             studio.graph,
-            studio.oerSources,
+            activeOerSources,
             studio.desiredModuleCount,
             studio.courseModality,
             mergedAuditMap
           );
-          studio.setGeneratedModulePlan(plan);
-          studio.setStatusBanner("Rebuilt " + plan.modules.length + "-module course sequence with Module Learning Outcomes.");
+          savePlanSafely(plan);
+          studio.setStatusBanner("Rebuilt " + plan.modules.length + "-module course sequence.");
         } finally {
           setIsPlanningCourse(false);
         }
@@ -370,12 +428,12 @@
           studio.courseCode,
           studio.courseTitle,
           studio.graph,
-          studio.oerSources,
+          activeOerSources,
           studio.desiredModuleCount,
           mod,
           mergedAuditMap
         );
-        studio.setGeneratedModulePlan(rawPlan);
+        savePlanSafely(rawPlan);
       };
 
       const startEditingModule = (mod) => {
@@ -404,12 +462,13 @@
           activeLearning: String(moduleDraft.activeLearning || "").trim(),
           formativeCheck: String(moduleDraft.formativeCheck || "").trim()
         };
-        studio.setGeneratedModulePlan((prev) => ({
-          ...prev,
-          modules: (prev?.modules || []).map((m) =>
+        const updatedPlan = {
+          ...studio.generatedModulePlan,
+          modules: (studio.generatedModulePlan?.modules || []).map((m) =>
             m.moduleNumber === cleanedDraft.moduleNumber ? cleanedDraft : m
           )
-        }));
+        };
+        savePlanSafely(updatedPlan);
         setEditingModuleNum(null);
         setModuleDraft(null);
         studio.setStatusBanner("Saved professor edits to Module " + cleanedDraft.moduleNumber + ".");
@@ -426,7 +485,7 @@
                   <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Stage 2 • Pacing & Instructional Sequencing</div>
                   <h2 className="text-lg font-bold text-slate-900 mt-0.5">Topological Module Sequence ({studio.courseCode})</h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Respects prerequisite arrows from <a href="index.html" className="text-indigo-600 font-semibold hover:underline">1. Course Map</a> and mirrors outcome coverage depth from <a href="oer.html" className="text-indigo-600 font-semibold hover:underline">3. Align OER</a>.
+                    Live-synced with <a href="oer.html" className="text-indigo-600 font-semibold hover:underline">3. Align OER</a> ({activeOerSources.length} source{activeOerSources.length === 1 ? "" : "s"} active) — all AI suggestions and professor edits persist automatically.
                   </p>
                 </div>
 
@@ -493,7 +552,7 @@
                 {(studio.generatedModulePlan?.modules || []).map((mod) => {
                   const isEditing = editingModuleNum === mod.moduleNumber && moduleDraft;
                   const mlos = getNormalizedMLOs(mod, studio.graph.nodes);
-                  const oerAlign = computeModuleOerAlignment(mod, mlos, studio.graph.nodes, studio.oerSources, mergedAuditMap);
+                  const oerAlign = computeModuleOerAlignment(mod, mlos, studio.graph.nodes, activeOerSources, mergedAuditMap);
 
                   return (
                     <div key={mod.moduleNumber} className={"bg-white border rounded-xl p-4 shadow-sm space-y-3 " + (isEditing ? "border-indigo-400 ring-2 ring-indigo-100" : "border-slate-200")}>
