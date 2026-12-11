@@ -20,6 +20,7 @@
     const { useState, useEffect, useMemo } = React;
     const E = window.IAIEngine || {};
     const WORKSPACE_STORAGE_KEY = E.STORAGE_KEY || "iai_oer_studio_workspace_v8";
+    const NL = String.fromCharCode(10);
 
     const BLOOM_VERBS = {
       Remember: "Define and identify",
@@ -104,7 +105,6 @@
             const key = (ch.sourceTitle || "") + "::" + ch.chapterTitle;
             if (!seen.has(key)) {
               seen.add(key);
-              // Pull excerpt from matching OER source chapter if available
               let excerpt = ch.excerpt || "";
               if (!excerpt && Array.isArray(oerSources)) {
                 const srcObj = oerSources.find((s) => s.title === ch.sourceTitle);
@@ -124,11 +124,11 @@
       const rawExcerpts = chapters
         .map((c) => "[" + c.chapterTitle + "]: " + (c.excerpt || ""))
         .filter((t) => t.length > 10)
-        .join("\n\n");
+        .join(NL + NL);
 
       const fallbackSourceNotes = (oerSources || [])
         .map((s) => s.title + ": " + (s.notes || "").slice(0, 400))
-        .join("\n");
+        .join(NL);
 
       return {
         mappedNodes,
@@ -141,45 +141,53 @@
     function buildScenarioTextForFormat(formatLabel, mod, targetMlos, oerRef, oerSnippet, courseCode) {
       const topicList = targetMlos.map((m) => m.label).join(", ");
       const excerptPreview = oerSnippet
-        ? "Grounded in OER excerpt (" + oerRef + "): \"" + oerSnippet.replace(/\s+/g, " ").slice(0, 240).trim() + "...\""
+        ? 'Grounded in OER excerpt (' + oerRef + '): "' + oerSnippet.replace(/\s+/g, " ").slice(0, 240).trim() + '..."'
         : "Grounded in " + oerRef + ".";
 
       if (formatLabel.includes("Data Analysis") || formatLabel.includes("Modeling")) {
-        return (
-          "MEMORANDUM — TO: Student Analyst | FROM: Lead Researcher / Policy Team | SUBJECT: Empirical Modeling & Decision Brief on " + mod.title + "\n\n" +
+        return [
+          "MEMORANDUM — TO: Student Analyst | FROM: Lead Researcher / Policy Team | SUBJECT: Empirical Modeling & Decision Brief on " + mod.title,
+          "",
           "Scenario & Dataset Context: Your team has been provided an empirical dataset and baseline model parameters drawn from " + oerRef +
-          " covering " + topicList + ". Preliminary stakeholder estimates contain conflicting assumptions about boundary behavior and rate of change. " +
-          "Using quantitative methods from " + courseCode + ", you must test competing hypotheses, model the underlying relationship, quantify uncertainty/error bounds, and recommend an evidence-based action.\n\n" +
+            " covering " + topicList + ". Preliminary stakeholder estimates contain conflicting assumptions about boundary behavior and rate of change. " +
+            "Using quantitative methods from " + courseCode + ", you must test competing hypotheses, model the underlying relationship, quantify uncertainty/error bounds, and recommend an evidence-based action.",
+          "",
           excerptPreview
-        );
+        ].join(NL);
       }
 
       if (formatLabel.includes("Interactive Simulation") || formatLabel.includes("Virtual Lab")) {
-        return (
-          "VIRTUAL LABORATORY SCENARIO — Investigation: Exploring " + mod.title + " via OER-Driven Parameter Modeling\n\n" +
+        return [
+          "VIRTUAL LABORATORY SCENARIO — Investigation: Exploring " + mod.title + " via OER-Driven Parameter Modeling",
+          "",
           "Scenario & Experimental Context: In this virtual lab anchored to " + oerRef + ", students manipulate key system variables governing " +
-          topicList + " to observe real-time changes in system behavior. Students formulate a testable prediction before running three controlled trials, " +
-          "record quantitative observations across low, nominal, and extreme parameter regimes, and reconcile discrepancies between theoretical OER equations and simulated outputs.\n\n" +
+            topicList + " to observe real-time changes in system behavior. Students formulate a testable prediction before running three controlled trials, " +
+            "record quantitative observations across low, nominal, and extreme parameter regimes, and reconcile discrepancies between theoretical OER equations and simulated outputs.",
+          "",
           excerptPreview
-        );
+        ].join(NL);
       }
 
       if (formatLabel.includes("Case Study")) {
-        return (
-          "CASE SCENARIO — Applied Field Investigation in " + mod.title + "\n\n" +
+        return [
+          "CASE SCENARIO — Applied Field Investigation in " + mod.title,
+          "",
           "Scenario Context: Practitioners working on a real-world problem involving " + topicList +
-          " encounter an ambiguous case where standard textbook assumptions break down. Drawing directly on principles from " + oerRef +
-          ", students diagnose the root mechanisms, evaluate two competing interventions, and justify a defensible solution.\n\n" +
+            " encounter an ambiguous case where standard textbook assumptions break down. Drawing directly on principles from " + oerRef +
+            ", students diagnose the root mechanisms, evaluate two competing interventions, and justify a defensible solution.",
+          "",
           excerptPreview
-        );
+        ].join(NL);
       }
 
-      return (
-        "SCENARIO & CONTEXT — " + mod.title + "\n\n" +
+      return [
+        "SCENARIO & CONTEXT — " + mod.title,
+        "",
         "Context: Working from " + oerRef + " and our class inquiry (" + (mod.activeLearning || "guided workshop") +
-        "), students examine a concrete problem involving " + topicList + ", test key assumptions, and produce an evidence-backed artifact.\n\n" +
+          "), students examine a concrete problem involving " + topicList + ", test key assumptions, and produce an evidence-backed artifact.",
+        "",
         excerptPreview
-      );
+      ].join(NL);
     }
 
     function buildLocalAssessmentBundle(mod, selectedMlos, oerCtx, config, courseCode, courseTitle) {
@@ -245,7 +253,7 @@
           oerRef,
           oerCtx.oerTextSnippet,
           courseCode
-        ) + (customNote ? "\n\nFaculty Customization Note: " + customNote : "");
+        ) + (customNote ? NL + NL + "Faculty Customization Note: " + customNote : "");
 
         assignment = {
           title: "Module " + mod.moduleNumber + " " + formatLabel + ": " + mod.title,
@@ -289,10 +297,10 @@
             "Boundary / Edge-Case Stress Test: Push parameters to extreme values and explain why the OER model behaves or breaks down under those conditions."
           ],
           builderPrompt:
-            "Build an interactive HTML/JavaScript virtual lab simulation for college " + courseCode + " (" + courseTitle + ") on \"" + mod.title + "\". " +
-            "Anchor the simulation in this OER text from " + oerRef + ": \"" + excerptClean + "\". " +
-            "Include interactive sliders for " + topicSummary + ", a live dynamic chart/canvas visualization, a data table logging student trials, and 3 built-in guided inquiry checkpoints." +
-            (customNote ? " Additional faculty instructions: " + customNote : "")
+            'Build an interactive HTML/JavaScript virtual lab simulation for college ' + courseCode + ' (' + courseTitle + ') on "' + mod.title + '". ' +
+            'Anchor the simulation in this OER text from ' + oerRef + ': "' + excerptClean + '". ' +
+            'Include interactive sliders for ' + topicSummary + ', a live dynamic chart/canvas visualization, a data table logging student trials, and 3 built-in guided inquiry checkpoints.' +
+            (customNote ? ' Additional faculty instructions: ' + customNote : '')
         };
       }
 
@@ -336,58 +344,53 @@
     }
 
     function buildQtiXml(courseCode, bundles) {
-      const itemsXml = [];
+      const lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<questestinterop xmlns="http://www.imsglobal.org/xsd/ims_qtiasiv1p2">',
+        '  <assessment ident="IAI_' + escapeXml(courseCode.replace(/\s+/g, "_")) + '_BANK" title="' + escapeXml(courseCode + " Assessment Bank") + '">',
+        '    <section ident="root_section">'
+      ];
+
       bundles.forEach((b) => {
         (b.quizItems || []).forEach((q, idx) => {
           const ident = "IAI_" + courseCode.replace(/\s+/g, "_") + "_M" + b.moduleNumber + "_Q" + (idx + 1);
+          const itemTitle = escapeXml("M" + b.moduleNumber + " Q" + (idx + 1) + " [" + q.bloom + "]");
           if (q.type === "mcq" && Array.isArray(q.options) && q.options.length > 0) {
-            const choicesXml = q.options
-              .map(
-                (opt, oIdx) =>
-                  '          <response_label ident="OPT_' + oIdx + '"><material><mattext texttype="text/plain">' + escapeXml(opt) + "</mattext></material></response_label>"
-              )
-              .join("\n");
-            itemsXml.push(
-              '    <item ident="' + ident + '" title="' + escapeXml("M" + b.moduleNumber + " Q" + (idx + 1) + " [" + q.bloom + "]") + '">\n' +
-              '      <itemmetadata><qtimetadata><qtimetadatafield><fieldlabel>question_type</fieldlabel><fieldentry>multiple_choice_question</fieldentry></qtimetadatafield><qtimetadatafield><fieldlabel>points_possible</fieldlabel><fieldentry>' + (q.points || 2) + "</fieldentry></qtimetadatafield></qtimetadata></itemmetadata>\n" +
-              "      <presentation>\n" +
-              '        <material><mattext texttype="text/plain">' + escapeXml(q.prompt) + "</mattext></material>\n" +
-              '        <response_lid ident="response1" rcardinality="Single">\n' +
-              "          <render_choice>\n" + choicesXml + "\n          </render_choice>\n" +
-              "        </response_lid>\n" +
-              "      </presentation>\n" +
-              "      <resprocessing>\n" +
-              '        <outcomes><decvar maxvalue="100" minvalue="0" varname="SCORE" vartype="Decimal"/></outcomes>\n' +
-              '        <respcondition continue="No"><conditionvar><varequal respident="response1">OPT_' + (q.correctIndex || 0) + '</varequal></conditionvar><setvar action="Set" varname="SCORE">100</setvar></respcondition>\n' +
-              "      </resprocessing>\n" +
-              '      <itemfeedback ident="general_fb"><flow_mat><material><mattext texttype="text/plain">' + escapeXml(q.rationale || "") + "</mattext></material></flow_mat></itemfeedback>\n" +
-              "    </item>"
-            );
+            lines.push('    <item ident="' + ident + '" title="' + itemTitle + '">');
+            lines.push('      <itemmetadata><qtimetadata><qtimetadatafield><fieldlabel>question_type</fieldlabel><fieldentry>multiple_choice_question</fieldentry></qtimetadatafield><qtimetadatafield><fieldlabel>points_possible</fieldlabel><fieldentry>' + (q.points || 2) + '</fieldentry></qtimetadatafield></qtimetadata></itemmetadata>');
+            lines.push('      <presentation>');
+            lines.push('        <material><mattext texttype="text/plain">' + escapeXml(q.prompt) + '</mattext></material>');
+            lines.push('        <response_lid ident="response1" rcardinality="Single">');
+            lines.push('          <render_choice>');
+            q.options.forEach((opt, oIdx) => {
+              lines.push('            <response_label ident="OPT_' + oIdx + '"><material><mattext texttype="text/plain">' + escapeXml(opt) + '</mattext></material></response_label>');
+            });
+            lines.push('          </render_choice>');
+            lines.push('        </response_lid>');
+            lines.push('      </presentation>');
+            lines.push('      <resprocessing>');
+            lines.push('        <outcomes><decvar maxvalue="100" minvalue="0" varname="SCORE" vartype="Decimal"/></outcomes>');
+            lines.push('        <respcondition continue="No"><conditionvar><varequal respident="response1">OPT_' + (q.correctIndex || 0) + '</varequal></conditionvar><setvar action="Set" varname="SCORE">100</setvar></respcondition>');
+            lines.push('      </resprocessing>');
+            lines.push('      <itemfeedback ident="general_fb"><flow_mat><material><mattext texttype="text/plain">' + escapeXml(q.rationale || "") + '</mattext></material></flow_mat></itemfeedback>');
+            lines.push('    </item>');
           } else {
-            itemsXml.push(
-              '    <item ident="' + ident + '" title="' + escapeXml("M" + b.moduleNumber + " Q" + (idx + 1) + " [" + q.bloom + "]") + '">\n' +
-              '      <itemmetadata><qtimetadata><qtimetadatafield><fieldlabel>question_type</fieldlabel><fieldentry>essay_question</fieldentry></qtimetadatafield><qtimetadatafield><fieldlabel>points_possible</fieldlabel><fieldentry>' + (q.points || 5) + "</fieldentry></qtimetadatafield></qtimetadata></itemmetadata>\n" +
-              "      <presentation>\n" +
-              '        <material><mattext texttype="text/plain">' + escapeXml(q.prompt) + "</mattext></material>\n' +
-              '        <response_str ident="response1" rcardinality="Single"><render_fib/></response_str>\n' +
-              "      </presentation>\n" +
-              '      <itemfeedback ident="general_fb"><flow_mat><material><mattext texttype="text/plain">' + escapeXml(q.rationale || "") + "</mattext></material></flow_mat></itemfeedback>\n" +
-              "    </item>"
-            );
+            lines.push('    <item ident="' + ident + '" title="' + itemTitle + '">');
+            lines.push('      <itemmetadata><qtimetadata><qtimetadatafield><fieldlabel>question_type</fieldlabel><fieldentry>essay_question</fieldentry></qtimetadatafield><qtimetadatafield><fieldlabel>points_possible</fieldlabel><fieldentry>' + (q.points || 5) + '</fieldentry></qtimetadatafield></qtimetadata></itemmetadata>');
+            lines.push('      <presentation>');
+            lines.push('        <material><mattext texttype="text/plain">' + escapeXml(q.prompt) + '</mattext></material>');
+            lines.push('        <response_str ident="response1" rcardinality="Single"><render_fib/></response_str>');
+            lines.push('      </presentation>');
+            lines.push('      <itemfeedback ident="general_fb"><flow_mat><material><mattext texttype="text/plain">' + escapeXml(q.rationale || "") + '</mattext></material></flow_mat></itemfeedback>');
+            lines.push('    </item>');
           }
         });
       });
 
-      return (
-        '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        '<questestinterop xmlns="http://www.imsglobal.org/xsd/ims_qtiasiv1p2">\n' +
-        '  <assessment ident="IAI_' + escapeXml(courseCode.replace(/\s+/g, "_")) + '_BANK" title="' + escapeXml(courseCode + " Assessment Bank") + '">\n' +
-        '    <section ident="root_section">\n' +
-        itemsXml.join("\n") + "\n" +
-        "    </section>\n" +
-        "  </assessment>\n" +
-        "</questestinterop>"
-      );
+      lines.push("    </section>");
+      lines.push("  </assessment>");
+      lines.push("</questestinterop>");
+      return lines.join(NL);
     }
 
     function buildMarkdownPacket(courseCode, courseTitle, bundles) {
@@ -426,7 +429,9 @@
           lines.push("");
           if (b.assignment.scenario) {
             lines.push("**Scenario, Dataset & Context:**");
-            lines.push("> " + b.assignment.scenario.replace(/\n+/g, "\n> "));
+            b.assignment.scenario.split(/\r?\n/).forEach((scLine) => {
+              lines.push("> " + scLine);
+            });
             lines.push("");
           }
           lines.push("**Student Instructions:**");
@@ -465,7 +470,7 @@
         lines.push("");
       });
 
-      return lines.join("\n");
+      return lines.join(NL);
     }
 
     function downloadTextFile(filename, content, mimeType = "text/plain;charset=utf-8") {
@@ -486,10 +491,9 @@
       const [selectedModNum, setSelectedModNum] = useState(1);
       const [moduleAssessments, setModuleAssessments] = useState(() => readLatestStorageSnapshot().moduleAssessments || {});
       const [isGenerating, setIsGenerating] = useState(false);
-      const [activeDeliverableTab, setActiveDeliverableTab] = useState("all"); // "all" | "quiz" | "assignment" | "simulation" | "rubric"
+      const [activeDeliverableTab, setActiveDeliverableTab] = useState("all");
       const [copiedPrompt, setCopiedPrompt] = useState(false);
 
-      // Faculty customization controls
       const [selectedOutcomeIds, setSelectedOutcomeIds] = useState([]);
       const [includeQuiz, setIncludeQuiz] = useState(true);
       const [quizCount, setQuizCount] = useState(4);
@@ -583,24 +587,26 @@
 
         try {
           if (studio.apiKey) {
-            const prompt =
-              "You are an expert instructional designer building aligned college assessments for " +
-              studio.courseCode + ": " + studio.courseTitle + " (" + studio.courseModality + ").\n" +
-              "Module " + activeModule.moduleNumber + " (" + activeModule.pacing + "): " + activeModule.title + "\n" +
-              "Target Module Learning Outcomes:\n" +
-              targetMlos.map((m) => "- [" + m.bloom + "] " + m.label + ": " + m.statement).join("\n") + "\n" +
-              "Planned Active Learning Activity: " + (activeModule.activeLearning || "N/A") + "\n" +
-              "Planned Formative Check: " + (activeModule.formativeCheck || "N/A") + "\n" +
-              "Aligned OER Chapters & Text Excerpts:\n" + activeOerCtx.oerTextSnippet + "\n" +
-              "Faculty Customization Instructions: " + (customInstructions.trim() || "Standard rigorous college level") + "\n\n" +
-              "Return strict JSON with:\n" +
+            const promptLines = [
+              "You are an expert instructional designer building aligned college assessments for " + studio.courseCode + ": " + studio.courseTitle + " (" + studio.courseModality + ").",
+              "Module " + activeModule.moduleNumber + " (" + activeModule.pacing + "): " + activeModule.title,
+              "Target Module Learning Outcomes:",
+              ...targetMlos.map((m) => "- [" + m.bloom + "] " + m.label + ": " + m.statement),
+              "Planned Active Learning Activity: " + (activeModule.activeLearning || "N/A"),
+              "Planned Formative Check: " + (activeModule.formativeCheck || "N/A"),
+              "Aligned OER Chapters & Text Excerpts:",
+              activeOerCtx.oerTextSnippet,
+              "Faculty Customization Instructions: " + (customInstructions.trim() || "Standard rigorous college level"),
+              "",
+              "Return strict JSON with:",
               "1. quizItems: " + (includeQuiz ? quizCount + " items (style: " + quizStyle + ")" : "[]") +
-              ' — each { "type": "mcq|short_answer", "bloom": "...", "alignedOutcome": "...", "points": 2, "prompt": "...", "options": ["A","B","C","D"], "correctIndex": 0, "rationale": "..." }\n' +
-              "2. assignment: " + (includeAssignment ? 'object { "title": "...", "format": "' + assignmentFormat + '", "points": 25, "overview": "...", "scenario": "Detailed realistic scenario, dataset parameters, stakeholder memo context, or case narrative that students analyze", "instructions": ["step 1", "step 2", ...], "deliverableSpec": "..." }' : "null") + "\n" +
-              "3. simulation: " + (includeSimulation ? 'object { "title": "...", "oerAnchor": "Exact OER chapter/concept", "oerExcerpt": "Relevant quote/concept from OER", "conceptGoal": "...", "variables": [{ "name": "...", "controlType": "Slider", "range": "...", "effect": "..." }], "inquiryTasks": ["task 1", "task 2", "task 3"], "builderPrompt": "Complete prompt to generate an interactive HTML/JS virtual lab for this OER topic" }' : "null") + "\n" +
-              "4. rubric: " + (includeRubric ? 'object { "title": "...", "rows": [{ "criterion": "...", "alignedOutcome": "...", "points": 10, "exemplary": "...", "proficient": "...", "developing": "...", "beginning": "..." }] }' : "null");
+                ' — each { "type": "mcq|short_answer", "bloom": "...", "alignedOutcome": "...", "points": 2, "prompt": "...", "options": ["A","B","C","D"], "correctIndex": 0, "rationale": "..." }',
+              "2. assignment: " + (includeAssignment ? 'object { "title": "...", "format": "' + assignmentFormat + '", "points": 25, "overview": "...", "scenario": "Detailed realistic scenario, dataset parameters, stakeholder memo context, or case narrative that students analyze", "instructions": ["step 1", "step 2", ...], "deliverableSpec": "..." }' : "null"),
+              "3. simulation: " + (includeSimulation ? 'object { "title": "...", "oerAnchor": "Exact OER chapter/concept", "oerExcerpt": "Relevant quote/concept from OER", "conceptGoal": "...", "variables": [{ "name": "...", "controlType": "Slider", "range": "...", "effect": "..." }], "inquiryTasks": ["task 1", "task 2", "task 3"], "builderPrompt": "Complete prompt to generate an interactive HTML/JS virtual lab for this OER topic" }' : "null"),
+              "4. rubric: " + (includeRubric ? 'object { "title": "...", "rows": [{ "criterion": "...", "alignedOutcome": "...", "points": 10, "exemplary": "...", "proficient": "...", "developing": "...", "beginning": "..." }] }' : "null")
+            ];
 
-            const res = await studio.callGeminiJson(prompt);
+            const res = await studio.callGeminiJson(promptLines.join(NL));
             if (res?.data && (res.data.quizItems || res.data.assignment || res.data.simulation || res.data.rubric)) {
               const localFallback = buildLocalAssessmentBundle(activeModule, targetMlos, activeOerCtx, config, studio.courseCode, studio.courseTitle);
               const bundle = {
@@ -1090,7 +1096,6 @@
                         {/* 2. Generated & Editable Deliverables */}
                         {activeBundle ? (
                           <div className="space-y-4">
-                            {/* Filter & Module Export Bar */}
                             <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center flex-wrap gap-1.5 text-xs">
                                 {[
@@ -1275,7 +1280,6 @@
                                   />
                                 </div>
 
-                                {/* Concrete Editable Scenario / Memo / Dataset Box */}
                                 <div className="bg-indigo-50/60 border border-indigo-200 rounded-lg p-3 space-y-1.5">
                                   <div className="flex items-center justify-between">
                                     <label className="text-[10px] font-bold uppercase tracking-wider text-indigo-900">
