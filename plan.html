@@ -31,8 +31,9 @@
 
     const STOP_WORDS = new Set([
       "the", "and", "for", "with", "from", "into", "that", "this", "will", "able",
-      "students", "using", "based", "concepts", "module", "introduction", "apply",
-      "explain", "analyze", "evaluate", "understand", "define", "identify", "solve"
+      "students", "using", "based", "concepts", "module", "introduction", "chapter",
+      "section", "part", "overview", "summary", "review", "exercises", "problems",
+      "apply", "explain", "analyze", "evaluate", "understand", "define", "identify", "solve"
     ]);
 
     function extractKeywords(text) {
@@ -112,7 +113,7 @@
       ];
     }
 
-    function computeModuleOerAlignment(mod, mlos, nodes, oerSources, nodeOerAuditMap) {
+    function computeModuleOerAlignment(mod, mlos, nodes, oerSources, auditLookup) {
       const mappedNodes = (mod.conceptIds || [])
         .map((cid) => nodes.find((n) => n.id === cid))
         .filter(Boolean);
@@ -120,7 +121,6 @@
       if (!oerSources || oerSources.length === 0) {
         return {
           depthLabel: "No OER Attached",
-          depthScore: 0,
           badgeClass: "bg-slate-100 text-slate-600 border-slate-300",
           summary: "Attach OpenStax, LibreTexts, or a Pressbooks XML in Stage 3 to map chapters and depth.",
           matchedSources: [],
@@ -128,94 +128,142 @@
         };
       }
 
-      const modKeywords = extractKeywords([
+      // 1. Anchor depth score directly to the verified Stage 3 outcome audit for this module's concepts
+      let fullCount = 0;
+      let partialCount = 0;
+      let uncoveredCount = 0;
+      const preAuditedChapters = [];
+
+      mappedNodes.forEach((n) => {
+        const audit = auditLookup?.[n.id];
+        const st = audit?.status || "uncovered";
+        if (st === "full") fullCount += 1;
+        else if (st === "partial") partialCount += 1;
+        else uncoveredCount += 1;
+
+        if (Array.isArray(audit?.matchedChapters)) {
+          audit.matchedChapters.forEach((mc) => preAuditedChapters.push(mc));
+        }
+      });
+
+      const totalConcepts = mappedNodes.length;
+      const auditPoints = fullCount * 2 + partialCount * 1;
+      const maxAuditPoints = Math.max(1, totalConcepts * 2);
+      const auditRatio = totalConcepts > 0 ? auditPoints / maxAuditPoints : 0;
+
+      // 2. Find specific chapters that match this module's concept labels (strict title/heading match)
+      const coreLabelKeywords = extractKeywords(
+        mappedNodes.map((n) => n.label).join(" ") || mod.title
+      );
+      const allModuleKeywords = extractKeywords([
         mod.title,
-        ...mappedNodes.map((n) => n.label + " " + n.description),
-        ...mlos.map((m) => m.statement)
+        ...mappedNodes.map((n) => n.label + " " + n.description)
       ].join(" "));
 
-      // Score audit status across mapped concepts
-      let auditPoints = 0;
-      mappedNodes.forEach((n) => {
-        const st = nodeOerAuditMap?.[n.id]?.status;
-        if (st === "full") auditPoints += 2;
-        else if (st === "partial") auditPoints += 1;
-      });
-      const maxAuditPoints = Math.max(1, mappedNodes.length * 2);
-      const auditRatio = mappedNodes.length > 0 ? auditPoints / maxAuditPoints : 0;
-
-      // Match chapters (especially from Pressbooks XML) and whole OER sources
-      const alignedChapters = [];
+      const chapterMap = new Map();
       const matchedSourcesMap = new Map();
 
-      oerSources.forEach((src) => {
-        const srcText = (src.title + " " + (src.notes || "")).toLowerCase();
-        const srcHits = modKeywords.filter((kw) => srcText.includes(kw));
+      preAuditedChapters.forEach((ch) => {
+        const key = (ch.sourceTitle || "") + "::" + ch.chapterTitle;
+        chapterMap.set(key, {
+          sourceTitle: ch.sourceTitle || "OER Source",
+          chapterTitle: ch.chapterTitle,
+          part: ch.part || "",
+          url: ch.url || "",
+          license: ch.license || "CC BY 4.0",
+          score: ch.score || 0.6
+        });
+      });
 
+      oerSources.forEach((src) => {
         if (Array.isArray(src.chapters) && src.chapters.length > 0) {
           src.chapters.forEach((ch) => {
-            const chText = (ch.title + " " + ch.part + " " + (ch.excerpt || "")).toLowerCase();
-            const hits = modKeywords.filter((kw) => chText.includes(kw));
-            if (hits.length > 0) {
-              alignedChapters.push({
-                sourceTitle: src.title,
-                chapterTitle: ch.title,
-                part: ch.part,
-                url: ch.url || src.url || "",
-                license: src.license,
-                wordCount: ch.wordCount || 0,
-                hitCount: hits.length
-              });
+            const titleText = (ch.title + " " + (ch.headings || []).join(" ")).toLowerCase();
+            const fullText = ch.searchIndex || (titleText + " " + (ch.excerpt || "")).toLowerCase();
+
+            const titleHits = coreLabelKeywords.filter((kw) => titleText.includes(kw));
+            const bodyHits = allModuleKeywords.filter((kw) => fullText.includes(kw));
+            const titleRatio = coreLabelKeywords.length ? titleHits.length / coreLabelKeywords.length : 0;
+            const bodyRatio = allModuleKeywords.length ? bodyHits.length / allModuleKeywords.length : 0;
+            const score = titleRatio * 0.7 + bodyRatio * 0.3;
+
+            // Require either a direct title/subheading hit or strong multi-term body overlap
+            if (titleHits.length >= 1 || bodyHits.length >= 3) {
+              const key = src.title + "::" + ch.title;
+              if (!chapterMap.has(key) || chapterMap.get(key).score < score) {
+                chapterMap.set(key, {
+                  sourceTitle: src.title,
+                  chapterTitle: ch.title,
+                  part: ch.part || "",
+                  url: ch.url || src.url || "",
+                  license: src.license,
+                  score
+                });
+              }
               matchedSourcesMap.set(src.id, src);
             }
           });
-        }
-
-        if (srcHits.length > 0 || matchedSourcesMap.has(src.id)) {
-          matchedSourcesMap.set(src.id, src);
+        } else {
+          const srcText = (src.title + " " + (src.notes || "")).toLowerCase();
+          const labelHits = coreLabelKeywords.filter((kw) => srcText.includes(kw));
+          if (labelHits.length >= 1) {
+            matchedSourcesMap.set(src.id, src);
+          }
         }
       });
 
-      alignedChapters.sort((a, b) => b.hitCount - a.hitCount);
-      const topChapters = alignedChapters.slice(0, 4);
+      const alignedChapters = Array.from(chapterMap.values())
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4);
+
+      if (alignedChapters.length > 0 && matchedSourcesMap.size === 0) {
+        oerSources.forEach((src) => {
+          if (alignedChapters.some((c) => c.sourceTitle === src.title)) {
+            matchedSourcesMap.set(src.id, src);
+          }
+        });
+      }
+
       const matchedSources = Array.from(matchedSourcesMap.values());
 
-      // Combine audit coverage + keyword/chapter depth into a clear rating
-      const totalWords = topChapters.reduce((sum, c) => sum + (c.wordCount || 0), 0);
-      const hasDeepContent = totalWords > 800 || topChapters.length >= 2;
-
-      if ((auditRatio >= 0.75 && matchedSources.length > 0) || (topChapters.length >= 2 && hasDeepContent)) {
+      // 3. Assign accurate depth rating aligned with Stage 3 audit results
+      if (totalConcepts > 0 && fullCount === totalConcepts) {
         return {
-          depthLabel: "Comprehensive Depth",
-          depthScore: 3,
+          depthLabel: "Comprehensive Depth (" + fullCount + "/" + totalConcepts + " Full)",
           badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-300",
-          summary: topChapters.length
-            ? "Directly supported by " + topChapters.length + " aligned OER chapter(s) covering core outcomes and worked examples."
-            : "Full outcome coverage verified across attached OER sources.",
+          summary: "All " + totalConcepts + " module outcome(s) have full dedicated chapter coverage in your OER.",
           matchedSources,
-          alignedChapters: topChapters
+          alignedChapters
         };
       }
 
-      if (auditRatio > 0 || matchedSources.length > 0 || topChapters.length > 0) {
+      if (auditRatio >= 0.65 && uncoveredCount === 0) {
         return {
-          depthLabel: "Partial / Introductory Depth",
-          depthScore: 2,
-          badgeClass: "bg-amber-100 text-amber-800 border-amber-300",
-          summary: topChapters.length
-            ? "Covers foundational concepts via " + topChapters.length + " chapter(s); consider supplementing higher-order Bloom activities."
-            : "Broad OER topic match found, but specific chapter-level depth is partial.",
+          depthLabel: "Substantial Depth (" + fullCount + " Full, " + partialCount + " Partial)",
+          badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-300",
+          summary: "Every module outcome is addressed in your OER, with " + partialCount + " outcome(s) needing minor supplementary examples.",
           matchedSources,
-          alignedChapters: topChapters
+          alignedChapters
+        };
+      }
+
+      if (fullCount > 0 || partialCount > 0 || alignedChapters.length > 0) {
+        return {
+          depthLabel: "Partial Coverage (" + fullCount + " Full, " + partialCount + " Partial, " + uncoveredCount + " Gap)",
+          badgeClass: "bg-amber-100 text-amber-800 border-amber-300",
+          summary: uncoveredCount > 0
+            ? uncoveredCount + " of " + totalConcepts + " outcome(s) lack direct coverage in your attached OER; supplement or remix readings."
+            : "Introductory coverage found across " + partialCount + " outcome(s); add worked problems or deeper readings.",
+          matchedSources,
+          alignedChapters
         };
       }
 
       return {
-        depthLabel: "Gap — Low Direct Coverage",
-        depthScore: 1,
+        depthLabel: "Gap — Uncovered (0/" + totalConcepts + ")",
         badgeClass: "bg-rose-100 text-rose-800 border-rose-300",
-        summary: "Attached OER sources do not strongly match this module's outcomes yet. Add targeted readings in Stage 3.",
-        matchedSources: oerSources.slice(0, 1),
+        summary: "None of this module's outcomes were matched in your attached OER. Add a targeted OER source in Stage 3.",
+        matchedSources: [],
         alignedChapters: []
       };
     }
@@ -231,6 +279,8 @@
         setModuleInputDraft(String(studio.desiredModuleCount));
       }, [studio.desiredModuleCount]);
 
+      const mergedAuditMap = { ...(studio.nodeOerAuditMap || {}), ...(studio.aiAuditMap || {}) };
+
       const applyModuleCount = (rawVal) => {
         const parsed = parseInt(rawVal, 10);
         if (isNaN(parsed)) return;
@@ -245,7 +295,7 @@
           studio.oerSources,
           count,
           studio.courseModality,
-          studio.aiAuditMap
+          mergedAuditMap
         );
         studio.setGeneratedModulePlan(rawPlan);
       };
@@ -275,7 +325,7 @@
             studio.oerSources,
             studio.desiredModuleCount,
             studio.courseModality,
-            studio.aiAuditMap
+            mergedAuditMap
           );
           studio.setGeneratedModulePlan(plan);
           studio.setStatusBanner("Rebuilt " + plan.modules.length + "-module course sequence with Module Learning Outcomes.");
@@ -294,7 +344,7 @@
           studio.oerSources,
           studio.desiredModuleCount,
           mod,
-          studio.aiAuditMap
+          mergedAuditMap
         );
         studio.setGeneratedModulePlan(rawPlan);
       };
@@ -347,7 +397,7 @@
                   <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Stage 2 • Pacing & Instructional Sequencing</div>
                   <h2 className="text-lg font-bold text-slate-900 mt-0.5">Topological Module Sequence ({studio.courseCode})</h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Respects prerequisite arrows from <a href="index.html" className="text-indigo-600 font-semibold hover:underline">1. Course Map</a> and shows live chapter links & depth ratings from <a href="oer.html" className="text-indigo-600 font-semibold hover:underline">3. Align OER</a>.
+                    Respects prerequisite arrows from <a href="index.html" className="text-indigo-600 font-semibold hover:underline">1. Course Map</a> and mirrors outcome coverage depth from <a href="oer.html" className="text-indigo-600 font-semibold hover:underline">3. Align OER</a>.
                   </p>
                 </div>
 
@@ -414,7 +464,7 @@
                 {(studio.generatedModulePlan?.modules || []).map((mod) => {
                   const isEditing = editingModuleNum === mod.moduleNumber && moduleDraft;
                   const mlos = getNormalizedMLOs(mod, studio.graph.nodes);
-                  const oerAlign = computeModuleOerAlignment(mod, mlos, studio.graph.nodes, studio.oerSources, studio.nodeOerAuditMap);
+                  const oerAlign = computeModuleOerAlignment(mod, mlos, studio.graph.nodes, studio.oerSources, mergedAuditMap);
 
                   return (
                     <div key={mod.moduleNumber} className={"bg-white border rounded-xl p-4 shadow-sm space-y-3 " + (isEditing ? "border-indigo-400 ring-2 ring-indigo-100" : "border-slate-200")}>
@@ -429,14 +479,17 @@
                               {(mod.conceptIds || []).map((cid) => {
                                 const node = studio.graph.nodes.find((n) => n.id === cid);
                                 if (!node) return null;
+                                const st = mergedAuditMap?.[cid]?.status;
+                                const dotColor = st === "full" ? "bg-emerald-500" : st === "partial" ? "bg-amber-500" : "bg-slate-400";
                                 return (
                                   <a
                                     key={cid}
                                     href="studio.html"
                                     onClick={() => studio.setAssessTargetId(cid)}
-                                    title="Click to build assessment in Stage 4"
-                                    className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
+                                    title={"OER Status: " + (st || "uncovered") + " — Click to build assessment in Stage 4"}
+                                    className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
                                   >
+                                    <span className={"w-1.5 h-1.5 rounded-full " + dotColor}></span>
                                     {node.label}
                                   </a>
                                 );
@@ -521,20 +574,9 @@
                               {oerAlign.matchedSources.length === 0 && (
                                 <div className="pt-1">
                                   <a href="oer.html" className="text-[11px] font-bold text-indigo-700 hover:underline">
-                                    + Attach or Upload OER in Stage 3 →
+                                    + Align or Supplement OER in Stage 3 →
                                   </a>
                                 </div>
-                              )}
-
-                              {(mod.oerReadings || []).length > 0 && (
-                                <details className="text-[11px] text-slate-600 pt-1 border-t border-emerald-200/70">
-                                  <summary className="cursor-pointer font-semibold text-emerald-900">Suggested Pacing Notes</summary>
-                                  <ul className="list-disc pl-4 space-y-1 mt-1 text-slate-700">
-                                    {mod.oerReadings.map((r, i) => (
-                                      <li key={i}>{typeof r === "string" ? r : String(r?.title || r || "")}</li>
-                                    ))}
-                                  </ul>
-                                </details>
                               )}
                             </div>
 
