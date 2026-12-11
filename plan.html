@@ -4,197 +4,156 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>2. Course Plan — IAI OER Course-Building Studio</title>
-  <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"></script>
-  <script crossorigin src="[https://unpkg.com/react@18/umd/react.production.min.js](https://unpkg.com/react@18/umd/react.production.min.js)"></script>
-  <script crossorigin src="[https://unpkg.com/react-dom@18/umd/react-dom.production.min.js](https://unpkg.com/react-dom@18/umd/react-dom.production.min.js)"></script>
-  <script src="[https://unpkg.com/@babel/standalone/babel.min.js](https://unpkg.com/@babel/standalone/babel.min.js)"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.10/babel.min.js"></script>
   <script src="assets/curriculum-engine.js"></script>
   <script src="assets/studio-store.js"></script>
-  <script type="text/babel" src="assets/studio-shell.js"></script>
+  <script src="assets/studio-shell.js"></script>
   <style>html, body, #root { height: 100%; margin: 0; font-family: system-ui, -apple-system, sans-serif; }</style>
 </head>
 <body class="bg-slate-50 text-slate-900">
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useMemo } = React;
+    const { useState } = React;
     const E = window.IAIEngine;
 
     function CoursePlanPage() {
       const studio = window.useStudioWorkspace(820);
-      const [isEditingPlan, setIsEditingPlan] = useState(false);
-      const [editingModuleIdx, setEditingModuleIdx] = useState(null);
-      const [copiedCoursePlan, setCopiedCoursePlan] = useState(false);
-      const [isBuildingPlan, setIsBuildingPlan] = useState(false);
+      const [isPlanningCourse, setIsPlanningCourse] = useState(false);
 
-      const auditResult = useMemo(() => E.computeAuditReport(studio.syllabusText, studio.graph), [studio.syllabusText, studio.graph]);
-
-      const commitModulePlanUpdate = (updaterFn) => {
-        studio.setGeneratedModulePlan((prev) => {
-          const nextPlan = updaterFn(prev);
-          const renumbered = {
-            ...nextPlan,
-            numModules: nextPlan.modules.length,
-            modules: nextPlan.modules.map((m, idx) => ({ ...m, moduleNumber: idx + 1 }))
-          };
-          studio.setDesiredModuleCount(renumbered.modules.length);
-          studio.setSyllabusText(E.formatCoursePlanAsSyllabusLines(renumbered));
-          return renumbered;
-        });
+      const handleGenerateModulePlan = async () => {
+        setIsPlanningCourse(true);
+        try {
+          if (studio.apiKey) {
+            const prompt =
+              "Create a " + studio.desiredModuleCount + "-module instructional sequence for:\n" +
+              studio.courseCode + ": " + studio.courseTitle + "\nModality: " + studio.courseModality + "\n" +
+              "Concepts:\n" + studio.graph.nodes.map((n) => n.id + ": " + n.label + " (" + n.description + ")").join("\n") + "\n" +
+              'Return JSON: { "modules": [{ "moduleNumber": 1, "title": "...", "pacing": "...", "conceptIds": ["..."], "oerReadings": ["..."], "activeLearning": "...", "formativeCheck": "..." }] }';
+            const res = await studio.callGeminiJson(prompt);
+            if (res?.data?.modules?.length) {
+              studio.setGeneratedModulePlan(res.data);
+              studio.setStatusBanner("Generated " + res.data.modules.length + "-module course sequence with Gemini.");
+              setIsPlanningCourse(false);
+              return;
+            }
+          }
+          const plan = E.buildLocalModulePlan(
+            studio.courseCode,
+            studio.courseTitle,
+            studio.graph,
+            studio.oerSources,
+            studio.desiredModuleCount,
+            studio.courseModality,
+            studio.aiAuditMap
+          );
+          studio.setGeneratedModulePlan(plan);
+          studio.setStatusBanner("Rebuilt " + plan.modules.length + "-module course sequence.");
+        } finally {
+          setIsPlanningCourse(false);
+        }
       };
 
-      const handleRebuildPlan = async (count) => {
-        setIsBuildingPlan(true);
-        const modCount = Math.max(1, Math.min(24, Number(count) || 8));
-        studio.setDesiredModuleCount(modCount);
-        const basePlan = E.buildModularCoursePlan({ code: studio.courseCode, title: studio.courseTitle }, studio.graph, studio.oerSources, modCount, studio.courseModality, studio.aiAuditMap);
-        studio.setGeneratedModulePlan(basePlan);
-        studio.setSyllabusText(E.formatCoursePlanAsSyllabusLines(basePlan));
-        studio.setStatusBanner("Built " + modCount + "-module course plan.");
-        setIsBuildingPlan(false);
+      const handleModuleCountChange = (val) => {
+        const count = Number(val);
+        studio.setDesiredModuleCount(count);
+        studio.setGeneratedModulePlan(
+          E.buildLocalModulePlan(studio.courseCode, studio.courseTitle, studio.graph, studio.oerSources, count, studio.courseModality, studio.aiAuditMap)
+        );
+      };
+
+      const handleModalityChange = (mod) => {
+        studio.setCourseModality(mod);
+        studio.setGeneratedModulePlan(
+          E.buildLocalModulePlan(studio.courseCode, studio.courseTitle, studio.graph, studio.oerSources, studio.desiredModuleCount, mod, studio.aiAuditMap)
+        );
       };
 
       return (
         <window.StudioShell activePage="plan" studio={studio}>
           <main className="flex-1 overflow-y-auto p-6 bg-slate-50">
-            <div className="max-w-4xl mx-auto space-y-5">
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-                <div className="flex items-start justify-between gap-3 flex-wrap border-b border-slate-200 pb-3">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                      Stage 2 • Modular Course Plan Builder ({studio.generatedModulePlan?.modules?.length || studio.desiredModuleCount} Modules)
-                    </span>
-                    <h2 className="text-lg font-bold text-slate-900 mt-0.5">
-                      {studio.courseCode}: {studio.courseTitle} — Module Blueprint & Learning Outcomes
-                    </h2>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <select
-                      value={studio.desiredModuleCount}
-                      onChange={(e) => handleRebuildPlan(Number(e.target.value))}
-                      disabled={isBuildingPlan}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-                    >
-                      {[4, 6, 8, 10, 12, 16].map((n) => <option key={n} value={n}>{n} Modules</option>)}
-                    </select>
-                    <button
-                      onClick={() => { setIsEditingPlan((p) => !p); setEditingModuleIdx(null); }}
-                      className={"px-3 py-1.5 rounded-lg text-xs font-semibold border " + (isEditingPlan ? "bg-amber-500 text-white border-amber-600" : "bg-white text-slate-800 border-slate-300")}
-                    >
-                      {isEditingPlan ? "✓ Done Editing" : "✏️ Edit Plan"}
-                    </button>
-                    <a href="oer.html" className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm">
-                      Next: 3. Align OER →
-                    </a>
-                    <button
-                      onClick={() => {
-                        navigator.clipboard.writeText(E.formatCoursePlanAsMarkdown({ code: studio.courseCode, title: studio.courseTitle }, studio.generatedModulePlan));
-                        setCopiedCoursePlan(true);
-                      }}
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold"
-                    >
-                      {copiedCoursePlan ? "Copied!" : "Copy .md"}
-                    </button>
-                  </div>
+            <div className="max-w-5xl mx-auto space-y-5">
+              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Stage 2 • Pacing & Instructional Sequencing</div>
+                  <h2 className="text-lg font-bold text-slate-900 mt-0.5">Topological Module Sequence ({studio.courseCode})</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Respects every prerequisite arrow from <a href="index.html" className="text-indigo-600 font-semibold hover:underline">1. Course Map</a> and pulls OER chapters from <a href="oer.html" className="text-indigo-600 font-semibold hover:underline">3. Align OER</a>.
+                  </p>
                 </div>
 
-                <div className="space-y-3">
-                  {(studio.generatedModulePlan?.modules || []).map((mod, mIdx) => {
-                    const isCardEditing = isEditingPlan || editingModuleIdx === mIdx;
-                    return (
-                      <div key={mod.id || mIdx} className={"border rounded-xl p-4 space-y-2.5 " + (isCardEditing ? "border-indigo-300 bg-indigo-50/30" : "border-slate-200 bg-slate-50/70")}>
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          {isCardEditing ? (
-                            <input
-                              value={mod.title}
-                              onChange={(e) => commitModulePlanUpdate((prev) => {
-                                const mods = [...prev.modules];
-                                mods[mIdx] = { ...mods[mIdx], title: e.target.value };
-                                return { ...prev, modules: mods };
-                              })}
-                              className="flex-1 px-2.5 py-1 text-sm font-bold border border-indigo-300 rounded bg-white"
-                            />
-                          ) : (
-                            <h3 className="text-sm font-bold text-slate-900">{mod.title}</h3>
-                          )}
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">{mod.learningOutcomes.length} MLOs</span>
-                            {!isEditingPlan && (
-                              <button onClick={() => setEditingModuleIdx(editingModuleIdx === mIdx ? null : mIdx)} className="px-2.5 py-0.5 rounded border border-slate-300 bg-white text-[11px] font-semibold">
-                                {editingModuleIdx === mIdx ? "Done" : "Edit"}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          {mod.learningOutcomes.map((lo, idx) => (
-                            <div key={lo.id || idx} className="bg-white border border-slate-200 rounded-lg p-2.5 text-xs flex items-start justify-between gap-2">
-                              <div className="space-y-1 flex-1">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-indigo-700">MLO {mIdx + 1}.{idx + 1}:</span>
-                                  <span className={"text-[9px] font-bold px-1.5 py-0.5 rounded " + (lo.origin === "subconcept" ? "bg-violet-100 text-violet-800" : "bg-slate-800 text-white")}>
-                                    {lo.origin === "subconcept" ? "SUBCONCEPT" : "IAI OUTCOME"}
-                                  </span>
-                                  <span className="text-[10px] font-semibold text-slate-500">Bloom: {lo.bloom}</span>
-                                </div>
-                                {isCardEditing ? (
-                                  <input
-                                    value={lo.statement}
-                                    onChange={(e) => commitModulePlanUpdate((prev) => {
-                                      const mods = [...prev.modules];
-                                      const los = [...mods[mIdx].learningOutcomes];
-                                      los[idx] = { ...los[idx], statement: e.target.value };
-                                      mods[mIdx] = { ...mods[mIdx], learningOutcomes: los };
-                                      return { ...prev, modules: mods };
-                                    })}
-                                    className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
-                                  />
-                                ) : (
-                                  <p className="text-slate-800">{lo.statement}</p>
-                                )}
-                              </div>
-                              <a href="index.html" onClick={() => studio.setSelectedNodeId(lo.nodeId)} className="text-[11px] font-semibold text-indigo-600 hover:underline shrink-0">
-                                Map ↗
-                              </a>
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                          <div className="bg-white border border-slate-200 rounded-md px-3 py-2">
-                            <strong>OER Reading:</strong>{" "}
-                            {mod.matchedReadings.length ? mod.matchedReadings.map((r) => r.title).join("; ") : <a href="oer.html" className="text-indigo-600 font-semibold hover:underline">Assign OER in Stage 3 →</a>}
-                          </div>
-                          <div className="bg-white border border-slate-200 rounded-md px-3 py-2">
-                            <strong>Active Learning:</strong> {mod.suggestedActivity}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Modules / Weeks</label>
+                    <select value={studio.desiredModuleCount} onChange={(e) => handleModuleCountChange(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-semibold">
+                      {[4, 6, 8, 12, 16].map((n) => <option key={n} value={n}>{n} Modules</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Modality</label>
+                    <select value={studio.courseModality} onChange={(e) => handleModalityChange(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white font-semibold">
+                      <option>In-Person / Hybrid</option>
+                      <option>Online Asynchronous</option>
+                      <option>Synchronous Virtual</option>
+                    </select>
+                  </div>
+                  <button onClick={handleGenerateModulePlan} disabled={isPlanningCourse} className="mt-4 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm">
+                    {isPlanningCourse ? "Building Plan..." : "✨ Rebuild Sequence"}
+                  </button>
+                  <a href="oer.html" className="mt-4 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm">
+                    Next: 3. Align OER →
+                  </a>
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Topological Sequence Auditor</span>
-                    <h3 className="text-base font-bold text-slate-900">Verify Schedule Against Prerequisite Dependencies</h3>
+              <div className="space-y-3">
+                {(studio.generatedModulePlan?.modules || []).map((mod) => (
+                  <div key={mod.moduleNumber} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 flex-wrap gap-2">
+                      <div>
+                        <span className="text-[11px] font-bold uppercase text-indigo-600">Module {mod.moduleNumber} • {mod.pacing}</span>
+                        <h3 className="text-sm font-bold text-slate-900">{mod.title}</h3>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {(mod.conceptIds || []).map((cid) => {
+                          const node = studio.graph.nodes.find((n) => n.id === cid);
+                          if (!node) return null;
+                          return (
+                            <a
+                              key={cid}
+                              href="studio.html"
+                              onClick={() => studio.setAssessTargetId(cid)}
+                              title="Click to build assessment in Stage 4"
+                              className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
+                            >
+                              {node.label}
+                            </a>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg p-3">
+                        <div className="text-[10px] font-bold uppercase text-emerald-800 mb-1">OER Readings & Media</div>
+                        <ul className="list-disc pl-4 space-y-1 text-slate-800">
+                          {(mod.oerReadings || []).map((r, i) => <li key={i}>{r}</li>)}
+                        </ul>
+                      </div>
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                        <div className="text-[10px] font-bold uppercase text-slate-600 mb-1">Active Learning Activity</div>
+                        <p className="text-slate-800 leading-relaxed">{mod.activeLearning}</p>
+                      </div>
+                      <div className="bg-amber-50/60 border border-amber-200 rounded-lg p-3">
+                        <div className="text-[10px] font-bold uppercase text-amber-800 mb-1">Formative Check</div>
+                        <p className="text-slate-800 leading-relaxed">{mod.formativeCheck}</p>
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex gap-4 text-xs font-bold">
-                    <span className="text-indigo-700">Coverage: {auditResult.coveragePct}%</span>
-                    <span className={auditResult.violations.length ? "text-rose-600" : "text-emerald-600"}>Violations: {auditResult.violations.length}</span>
-                  </div>
-                </div>
-                <textarea rows={5} value={studio.syllabusText} onChange={(e) => studio.setSyllabusText(e.target.value)} className="w-full p-3 text-xs font-mono border border-slate-300 rounded-lg" />
-                {auditResult.violations.length > 0 && (
-                  <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-xs text-rose-800 space-y-1">
-                    {auditResult.violations.map((v, i) => (
-                      <div key={i}>• <strong>{v.targetLabel}</strong> (Unit {v.targetWeek}) appears before prerequisite <strong>{v.prereqLabel}</strong> (Unit {v.prereqWeek}).</div>
-                    ))}
-                  </div>
-                )}
+                ))}
               </div>
             </div>
           </main>
@@ -202,7 +161,7 @@
       );
     }
 
-    ReactDOM.createRoot(document.getElementById("root")).render(<CoursePlanPage/>);
+    ReactDOM.createRoot(document.getElementById("root")).render(<CoursePlanPage />);
   </script>
 </body>
 </html>
