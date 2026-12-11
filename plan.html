@@ -17,7 +17,7 @@
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect } = React;
+    const { useState, useEffect, useMemo } = React;
     const E = window.IAIEngine;
 
     const BLOOM_VERBS = {
@@ -128,7 +128,6 @@
         };
       }
 
-      // 1. Anchor depth score directly to the verified Stage 3 outcome audit for this module's concepts
       let fullCount = 0;
       let partialCount = 0;
       let uncoveredCount = 0;
@@ -151,7 +150,6 @@
       const maxAuditPoints = Math.max(1, totalConcepts * 2);
       const auditRatio = totalConcepts > 0 ? auditPoints / maxAuditPoints : 0;
 
-      // 2. Find specific chapters that match this module's concept labels (strict title/heading match)
       const coreLabelKeywords = extractKeywords(
         mappedNodes.map((n) => n.label).join(" ") || mod.title
       );
@@ -187,7 +185,6 @@
             const bodyRatio = allModuleKeywords.length ? bodyHits.length / allModuleKeywords.length : 0;
             const score = titleRatio * 0.7 + bodyRatio * 0.3;
 
-            // Require either a direct title/subheading hit or strong multi-term body overlap
             if (titleHits.length >= 1 || bodyHits.length >= 3) {
               const key = src.title + "::" + ch.title;
               if (!chapterMap.has(key) || chapterMap.get(key).score < score) {
@@ -226,7 +223,6 @@
 
       const matchedSources = Array.from(matchedSourcesMap.values());
 
-      // 3. Assign accurate depth rating aligned with Stage 3 audit results
       if (totalConcepts > 0 && fullCount === totalConcepts) {
         return {
           depthLabel: "Comprehensive Depth (" + fullCount + "/" + totalConcepts + " Full)",
@@ -279,7 +275,40 @@
         setModuleInputDraft(String(studio.desiredModuleCount));
       }, [studio.desiredModuleCount]);
 
-      const mergedAuditMap = { ...(studio.nodeOerAuditMap || {}), ...(studio.aiAuditMap || {}) };
+      const mergedAuditMap = useMemo(
+        () => ({ ...(studio.nodeOerAuditMap || {}), ...(studio.aiAuditMap || {}) }),
+        [studio.nodeOerAuditMap, studio.aiAuditMap]
+      );
+
+      // Auto-heal any blank Active Learning or Formative Check fields without overwriting custom professor edits
+      useEffect(() => {
+        const mods = studio.generatedModulePlan?.modules;
+        if (!Array.isArray(mods) || !mods.length) return;
+        const hasMissingFields = mods.some((m) => !String(m.activeLearning || "").trim() || !String(m.formativeCheck || "").trim());
+        if (!hasMissingFields) return;
+
+        const fallbackPlan = E.buildLocalModulePlan(
+          studio.courseCode,
+          studio.courseTitle,
+          studio.graph,
+          studio.oerSources,
+          mods.length,
+          studio.courseModality,
+          mergedAuditMap
+        );
+
+        studio.setGeneratedModulePlan((prev) => ({
+          ...prev,
+          modules: prev.modules.map((m, idx) => {
+            const fb = fallbackPlan?.modules?.[idx] || {};
+            return {
+              ...m,
+              activeLearning: String(m.activeLearning || "").trim() || fb.activeLearning || "Guided collaborative problem-solving workshop applying module concepts.",
+              formativeCheck: String(m.formativeCheck || "").trim() || fb.formativeCheck || "End-of-module concept check and worked reflection prompt."
+            };
+          })
+        }));
+      }, [studio.generatedModulePlan]);
 
       const applyModuleCount = (rawVal) => {
         const parsed = parseInt(rawVal, 10);
