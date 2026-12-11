@@ -20,47 +20,97 @@
     const { useState, useEffect } = React;
     const E = window.IAIEngine;
 
+    const BLOOM_VERBS = {
+      Remember: "Define and identify",
+      Understand: "Explain and interpret",
+      Apply: "Apply and solve problems involving",
+      Analyze: "Analyze and differentiate",
+      Evaluate: "Evaluate and justify conclusions regarding",
+      Create: "Formulate and construct solutions using"
+    };
+
+    function deriveModuleLearningOutcomes(mod, nodes) {
+      if (Array.isArray(mod.learningOutcomes) && mod.learningOutcomes.length > 0) {
+        return mod.learningOutcomes;
+      }
+      const mapped = (mod.conceptIds || [])
+        .map((cid) => nodes.find((n) => n.id === cid))
+        .filter(Boolean);
+
+      if (mapped.length > 0) {
+        return mapped.map((n) => {
+          const verb = BLOOM_VERBS[n.bloom] || "Demonstrate mastery of";
+          const cleanDesc = (n.description || n.label || "").replace(/\.$/, "");
+          return verb + " " + n.label.toLowerCase() + " (" + cleanDesc + ").";
+        });
+      }
+      return [
+        "Explain core principles and foundational terminology introduced in " + (mod.title || "this module") + ".",
+        "Apply module concepts accurately to structured practice problems and formative assessments."
+      ];
+    }
+
+    function enrichPlanWithMLOs(plan, nodes) {
+      if (!plan || !Array.isArray(plan.modules)) return plan;
+      return {
+        ...plan,
+        modules: plan.modules.map((m) => ({
+          ...m,
+          learningOutcomes: deriveModuleLearningOutcomes(m, nodes)
+        }))
+      };
+    }
+
     function CoursePlanPage() {
       const studio = window.useStudioWorkspace(820);
       const [isPlanningCourse, setIsPlanningCourse] = useState(false);
       const [moduleInputDraft, setModuleInputDraft] = useState(String(studio.desiredModuleCount || 8));
+      const [editingModuleNum, setEditingModuleNum] = useState(null);
+      const [moduleDraft, setModuleDraft] = useState(null);
 
       useEffect(() => {
         setModuleInputDraft(String(studio.desiredModuleCount));
       }, [studio.desiredModuleCount]);
+
+      useEffect(() => {
+        if (studio.generatedModulePlan?.modules?.some((m) => !Array.isArray(m.learningOutcomes) || !m.learningOutcomes.length)) {
+          studio.setGeneratedModulePlan((prev) => enrichPlanWithMLOs(prev, studio.graph.nodes));
+        }
+      }, [studio.generatedModulePlan, studio.graph.nodes]);
 
       const applyModuleCount = (rawVal) => {
         const parsed = parseInt(rawVal, 10);
         if (isNaN(parsed)) return;
         const count = Math.max(1, Math.min(32, parsed));
         setModuleInputDraft(String(count));
+        setEditingModuleNum(null);
         studio.setDesiredModuleCount(count);
-        studio.setGeneratedModulePlan(
-          E.buildLocalModulePlan(
-            studio.courseCode,
-            studio.courseTitle,
-            studio.graph,
-            studio.oerSources,
-            count,
-            studio.courseModality,
-            studio.aiAuditMap
-          )
+        const rawPlan = E.buildLocalModulePlan(
+          studio.courseCode,
+          studio.courseTitle,
+          studio.graph,
+          studio.oerSources,
+          count,
+          studio.courseModality,
+          studio.aiAuditMap
         );
+        studio.setGeneratedModulePlan(enrichPlanWithMLOs(rawPlan, studio.graph.nodes));
       };
 
       const handleGenerateModulePlan = async () => {
         setIsPlanningCourse(true);
+        setEditingModuleNum(null);
         try {
           if (studio.apiKey) {
             const prompt =
               "Create a " + studio.desiredModuleCount + "-module instructional sequence for:\n" +
               studio.courseCode + ": " + studio.courseTitle + "\nModality: " + studio.courseModality + "\n" +
-              "Concepts:\n" + studio.graph.nodes.map((n) => n.id + ": " + n.label + " (" + n.description + ")").join("\n") + "\n" +
-              'Return JSON: { "modules": [{ "moduleNumber": 1, "title": "...", "pacing": "...", "conceptIds": ["..."], "oerReadings": ["..."], "activeLearning": "...", "formativeCheck": "..." }] }';
+              "Concepts:\n" + studio.graph.nodes.map((n) => n.id + ": " + n.label + " (Bloom: " + n.bloom + " — " + n.description + ")").join("\n") + "\n" +
+              'Return JSON: { "modules": [{ "moduleNumber": 1, "title": "...", "pacing": "...", "conceptIds": ["..."], "learningOutcomes": ["Students will be able to ..."], "oerReadings": ["..."], "activeLearning": "...", "formativeCheck": "..." }] }';
             const res = await studio.callGeminiJson(prompt);
             if (res?.data?.modules?.length) {
-              studio.setGeneratedModulePlan(res.data);
-              studio.setStatusBanner("Generated " + res.data.modules.length + "-module course sequence with Gemini.");
+              studio.setGeneratedModulePlan(enrichPlanWithMLOs(res.data, studio.graph.nodes));
+              studio.setStatusBanner("Generated " + res.data.modules.length + "-module course sequence with Module Learning Outcomes.");
               setIsPlanningCourse(false);
               return;
             }
@@ -74,26 +124,57 @@
             studio.courseModality,
             studio.aiAuditMap
           );
-          studio.setGeneratedModulePlan(plan);
-          studio.setStatusBanner("Rebuilt " + plan.modules.length + "-module course sequence.");
+          studio.setGeneratedModulePlan(enrichPlanWithMLOs(plan, studio.graph.nodes));
+          studio.setStatusBanner("Rebuilt " + plan.modules.length + "-module course sequence with Module Learning Outcomes.");
         } finally {
           setIsPlanningCourse(false);
         }
       };
 
       const handleModalityChange = (mod) => {
+        setEditingModuleNum(null);
         studio.setCourseModality(mod);
-        studio.setGeneratedModulePlan(
-          E.buildLocalModulePlan(
-            studio.courseCode,
-            studio.courseTitle,
-            studio.graph,
-            studio.oerSources,
-            studio.desiredModuleCount,
-            mod,
-            studio.aiAuditMap
-          )
+        const rawPlan = E.buildLocalModulePlan(
+          studio.courseCode,
+          studio.courseTitle,
+          studio.graph,
+          studio.oerSources,
+          studio.desiredModuleCount,
+          mod,
+          studio.aiAuditMap
         );
+        studio.setGeneratedModulePlan(enrichPlanWithMLOs(rawPlan, studio.graph.nodes));
+      };
+
+      const startEditingModule = (mod) => {
+        setEditingModuleNum(mod.moduleNumber);
+        setModuleDraft({
+          ...mod,
+          learningOutcomes: [...deriveModuleLearningOutcomes(mod, studio.graph.nodes)],
+          oerReadings: [...(mod.oerReadings || [])]
+        });
+      };
+
+      const saveModuleEdit = () => {
+        if (!moduleDraft) return;
+        const cleanedDraft = {
+          ...moduleDraft,
+          title: moduleDraft.title.trim() || "Module " + moduleDraft.moduleNumber,
+          pacing: moduleDraft.pacing.trim() || "Week " + moduleDraft.moduleNumber,
+          learningOutcomes: moduleDraft.learningOutcomes.map((s) => s.trim()).filter(Boolean),
+          oerReadings: moduleDraft.oerReadings.map((s) => s.trim()).filter(Boolean),
+          activeLearning: moduleDraft.activeLearning.trim(),
+          formativeCheck: moduleDraft.formativeCheck.trim()
+        };
+        studio.setGeneratedModulePlan((prev) => ({
+          ...prev,
+          modules: (prev?.modules || []).map((m) =>
+            m.moduleNumber === cleanedDraft.moduleNumber ? cleanedDraft : m
+          )
+        }));
+        setEditingModuleNum(null);
+        setModuleDraft(null);
+        studio.setStatusBanner("Saved professor edits to Module " + cleanedDraft.moduleNumber + ".");
       };
 
       const presetCounts = [4, 8, 12, 14, 15, 16];
@@ -170,51 +251,213 @@
                 </div>
               </div>
 
-              <div className="space-y-3">
-                {(studio.generatedModulePlan?.modules || []).map((mod) => (
-                  <div key={mod.moduleNumber} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 flex-wrap gap-2">
-                      <div>
-                        <span className="text-[11px] font-bold uppercase text-indigo-600">Module {mod.moduleNumber} • {mod.pacing}</span>
-                        <h3 className="text-sm font-bold text-slate-900">{mod.title}</h3>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {(mod.conceptIds || []).map((cid) => {
-                          const node = studio.graph.nodes.find((n) => n.id === cid);
-                          if (!node) return null;
-                          return (
-                            <a
-                              key={cid}
-                              href="studio.html"
-                              onClick={() => studio.setAssessTargetId(cid)}
-                              title="Click to build assessment in Stage 4"
-                              className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
-                            >
-                              {node.label}
-                            </a>
-                          );
-                        })}
-                      </div>
-                    </div>
+              <div className="space-y-4">
+                {(studio.generatedModulePlan?.modules || []).map((mod) => {
+                  const isEditing = editingModuleNum === mod.moduleNumber && moduleDraft;
+                  const mlos = deriveModuleLearningOutcomes(mod, studio.graph.nodes);
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                      <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg p-3">
-                        <div className="text-[10px] font-bold uppercase text-emerald-800 mb-1">OER Readings & Media</div>
-                        <ul className="list-disc pl-4 space-y-1 text-slate-800">
-                          {(mod.oerReadings || []).map((r, i) => <li key={i}>{r}</li>)}
-                        </ul>
-                      </div>
-                      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                        <div className="text-[10px] font-bold uppercase text-slate-600 mb-1">Active Learning Activity</div>
-                        <p className="text-slate-800 leading-relaxed">{mod.activeLearning}</p>
-                      </div>
-                      <div className="bg-amber-50/60 border border-amber-200 rounded-lg p-3">
-                        <div className="text-[10px] font-bold uppercase text-amber-800 mb-1">Formative Check</div>
-                        <p className="text-slate-800 leading-relaxed">{mod.formativeCheck}</p>
-                      </div>
+                  return (
+                    <div key={mod.moduleNumber} className={"bg-white border rounded-xl p-4 shadow-sm space-y-3 " + (isEditing ? "border-indigo-400 ring-2 ring-indigo-100" : "border-slate-200")}>
+                      {!isEditing ? (
+                        <>
+                          <div className="flex items-start justify-between border-b border-slate-100 pb-2.5 flex-wrap gap-2">
+                            <div>
+                              <span className="text-[11px] font-bold uppercase text-indigo-600">Module {mod.moduleNumber} • {mod.pacing}</span>
+                              <h3 className="text-sm font-bold text-slate-900">{mod.title}</h3>
+                            </div>
+                            <div className="flex items-center flex-wrap gap-1.5">
+                              {(mod.conceptIds || []).map((cid) => {
+                                const node = studio.graph.nodes.find((n) => n.id === cid);
+                                if (!node) return null;
+                                return (
+                                  <a
+                                    key={cid}
+                                    href="studio.html"
+                                    onClick={() => studio.setAssessTargetId(cid)}
+                                    title="Click to build assessment in Stage 4"
+                                    className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100"
+                                  >
+                                    {node.label}
+                                  </a>
+                                );
+                              })}
+                              <button
+                                onClick={() => startEditingModule(mod)}
+                                className="ml-1 px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold"
+                              >
+                                ✏️ Edit Module
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="bg-indigo-50/60 border border-indigo-200 rounded-lg p-3 text-xs">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-800 mb-1.5">
+                              Module Learning Outcomes (Upon completion, students will be able to:)
+                            </div>
+                            <ul className="list-disc pl-4 space-y-1 text-slate-800">
+                              {mlos.map((outcome, idx) => (
+                                <li key={idx} className="leading-relaxed">{outcome}</li>
+                              ))}
+                            </ul>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                            <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg p-3">
+                              <div className="text-[10px] font-bold uppercase text-emerald-800 mb-1">OER Readings & Media</div>
+                              <ul className="list-disc pl-4 space-y-1 text-slate-800">
+                                {(mod.oerReadings || []).map((r, i) => <li key={i}>{r}</li>)}
+                              </ul>
+                            </div>
+                            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                              <div className="text-[10px] font-bold uppercase text-slate-600 mb-1">Active Learning Activity</div>
+                              <p className="text-slate-800 leading-relaxed">{mod.activeLearning}</p>
+                            </div>
+                            <div className="bg-amber-50/60 border border-amber-200 rounded-lg p-3">
+                              <div className="text-[10px] font-bold uppercase text-amber-800 mb-1">Formative Check</div>
+                              <p className="text-slate-800 leading-relaxed">{mod.formativeCheck}</p>
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="space-y-3 text-xs">
+                          <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                            <span className="text-xs font-bold uppercase text-indigo-700">Editing Module {mod.moduleNumber}</span>
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => { setEditingModuleNum(null); setModuleDraft(null); }}
+                                className="px-3 py-1 rounded-md border border-slate-300 bg-white text-slate-700 font-semibold"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                onClick={saveModuleEdit}
+                                className="px-3.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-sm"
+                              >
+                                Save Changes
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div>
+                              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Pacing / Week Label</label>
+                              <input
+                                value={moduleDraft.pacing}
+                                onChange={(e) => setModuleDraft({ ...moduleDraft, pacing: e.target.value })}
+                                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md"
+                              />
+                            </div>
+                            <div className="md:col-span-2">
+                              <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Module Title</label>
+                              <input
+                                value={moduleDraft.title}
+                                onChange={(e) => setModuleDraft({ ...moduleDraft, title: e.target.value })}
+                                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-md font-semibold"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="bg-indigo-50/50 border border-indigo-200 rounded-lg p-3 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <label className="text-[10px] font-bold uppercase text-indigo-800">Module Learning Outcomes</label>
+                              <button
+                                type="button"
+                                onClick={() => setModuleDraft({ ...moduleDraft, learningOutcomes: [...moduleDraft.learningOutcomes, ""] })}
+                                className="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-semibold"
+                              >
+                                + Add Outcome
+                              </button>
+                            </div>
+                            {moduleDraft.learningOutcomes.map((mlo, idx) => (
+                              <div key={idx} className="flex gap-1.5 items-center">
+                                <span className="text-[11px] font-bold text-indigo-700 w-5">{idx + 1}.</span>
+                                <input
+                                  value={mlo}
+                                  placeholder="Students will be able to..."
+                                  onChange={(e) => {
+                                    const next = [...moduleDraft.learningOutcomes];
+                                    next[idx] = e.target.value;
+                                    setModuleDraft({ ...moduleDraft, learningOutcomes: next });
+                                  }}
+                                  className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-md bg-white"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = moduleDraft.learningOutcomes.filter((_, i) => i !== idx);
+                                    setModuleDraft({ ...moduleDraft, learningOutcomes: next });
+                                  }}
+                                  className="px-2 py-1 text-slate-400 hover:text-rose-600 font-bold"
+                                  title="Remove outcome"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div className="bg-emerald-50/50 border border-emerald-200 rounded-lg p-3 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <label className="text-[10px] font-bold uppercase text-emerald-800">OER Readings & Media</label>
+                                <button
+                                  type="button"
+                                  onClick={() => setModuleDraft({ ...moduleDraft, oerReadings: [...moduleDraft.oerReadings, ""] })}
+                                  className="px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-semibold"
+                                >
+                                  + Add
+                                </button>
+                              </div>
+                              {moduleDraft.oerReadings.map((reading, idx) => (
+                                <div key={idx} className="flex gap-1 items-center">
+                                  <input
+                                    value={reading}
+                                    onChange={(e) => {
+                                      const next = [...moduleDraft.oerReadings];
+                                      next[idx] = e.target.value;
+                                      setModuleDraft({ ...moduleDraft, oerReadings: next });
+                                    }}
+                                    className="flex-1 px-2 py-1 border border-slate-300 rounded bg-white"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = moduleDraft.oerReadings.filter((_, i) => i !== idx);
+                                      setModuleDraft({ ...moduleDraft, oerReadings: next });
+                                    }}
+                                    className="px-1.5 text-slate-400 hover:text-rose-600 font-bold"
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                              <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">Active Learning Activity</label>
+                              <textarea
+                                rows={4}
+                                value={moduleDraft.activeLearning}
+                                onChange={(e) => setModuleDraft({ ...moduleDraft, activeLearning: e.target.value })}
+                                className="w-full p-2 border border-slate-300 rounded bg-white leading-relaxed"
+                              />
+                            </div>
+
+                            <div className="bg-amber-50/50 border border-amber-200 rounded-lg p-3">
+                              <label className="block text-[10px] font-bold uppercase text-amber-800 mb-1">Formative Check</label>
+                              <textarea
+                                rows={4}
+                                value={moduleDraft.formativeCheck}
+                                onChange={(e) => setModuleDraft({ ...moduleDraft, formativeCheck: e.target.value })}
+                                className="w-full p-2 border border-slate-300 rounded bg-white leading-relaxed"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </main>
