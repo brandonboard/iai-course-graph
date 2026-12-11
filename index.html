@@ -40,7 +40,7 @@
       { title: "Reading IAI Course Descriptor", detail: "Tokenizing learning outcomes and statewide articulation scope..." },
       { title: "Extracting Core Concepts & Bloom Levels", detail: "Assigning cognitive rigor and W3C SKOS identifiers..." },
       { title: "Inferring Prerequisite Dependencies", detail: "Linking foundational concepts to downstream competencies..." },
-      { title: "Verifying Acyclic DAG Topology", detail: "Eliminating circular references and fitting wrapped tier layout..." }
+      { title: "Verifying Acyclic DAG Topology", detail: "Eliminating circular references and building serpentine tier flow..." }
     ];
 
     const IAI_PRESETS = {
@@ -215,7 +215,7 @@
     }
 
     function computeAcyclicLayout(nodes, edges, targetViewportWidth = 960) {
-      if (!nodes.length) return { nodes: [], edges: [] };
+      if (!nodes.length) return { nodes: [], edges: [], rowGuides: [] };
       const nodeMap = new Map(nodes.map((n) => [n.id, { ...n, height: estimateNodeHeight(n) }]));
       const validEdges = [];
       const adj = new Map(nodes.map((n) => [n.id, []]));
@@ -273,15 +273,13 @@
       const COL_GAP = 54;
       const COL_PITCH = NODE_WIDTH + COL_GAP;
       const ROW_VERTICAL_GAP = 22;
-      const BAND_GAP = 56;
+      const BAND_GAP = 64;
       const LEFT_MARGIN = 36;
-      const TOP_MARGIN = 32;
+      const TOP_MARGIN = 38;
 
-      // Determine how many columns comfortably fit across the visible canvas before wrapping to a new row band
       const usableW = Math.max(520, targetViewportWidth - LEFT_MARGIN * 2);
       const maxColsPerBand = Math.max(2, Math.min(5, Math.floor((usableW + COL_GAP) / COL_PITCH)));
 
-      // First sort nodes inside each column by parent order
       const tempOrderY = new Map();
       sortedCols.forEach((colIdx) => {
         const colNodes = columns.get(colIdx);
@@ -297,15 +295,19 @@
         colNodes.forEach((id, idx) => tempOrderY.set(id, idx * 100));
       });
 
-      // Group columns into wrapped horizontal bands
+      // Group columns into serpentine rows:
+      // Band 0 (even): Left -> Right
+      // Band 1 (odd):  Right -> Left (so the start of Band 1 sits directly beneath the end of Band 0)
       const bands = [];
       for (let i = 0; i < sortedCols.length; i += maxColsPerBand) {
         bands.push(sortedCols.slice(i, i + maxColsPerBand));
       }
 
+      const rowGuides = [];
       let currentBandTop = TOP_MARGIN;
+
       bands.forEach((bandCols, bandIdx) => {
-        // Compute total stack height for each column in this band
+        const isReversed = bandIdx % 2 === 1;
         const colHeights = bandCols.map((colIdx) => {
           const ids = columns.get(colIdx);
           const sumH = ids.reduce((acc, id) => acc + (nodeMap.get(id)?.height || 86), 0);
@@ -313,17 +315,27 @@
         });
         const maxBandHeight = Math.max(110, ...colHeights);
 
-        bandCols.forEach((colIdx, localColPos) => {
+        rowGuides.push({
+          bandIdx,
+          top: currentBandTop,
+          height: maxBandHeight,
+          isReversed,
+          colCount: bandCols.length
+        });
+
+        bandCols.forEach((colIdx, seqPosInBand) => {
+          const visualSlot = isReversed ? maxColsPerBand - 1 - seqPosInBand : seqPosInBand;
           const ids = columns.get(colIdx);
-          const thisColH = colHeights[localColPos];
+          const thisColH = colHeights[seqPosInBand];
           let cursorY = currentBandTop + (maxBandHeight - thisColH) / 2;
 
           ids.forEach((id) => {
             const node = nodeMap.get(id);
-            node.x = LEFT_MARGIN + localColPos * COL_PITCH;
+            node.x = LEFT_MARGIN + visualSlot * COL_PITCH;
             node.y = Math.round(cursorY);
             node.rank = colIdx;
             node.band = bandIdx;
+            node.isReversedRow = isReversed;
             cursorY += node.height + ROW_VERTICAL_GAP;
           });
         });
@@ -331,7 +343,7 @@
         currentBandTop += maxBandHeight + BAND_GAP;
       });
 
-      return { nodes: Array.from(nodeMap.values()), edges: validEdges };
+      return { nodes: Array.from(nodeMap.values()), edges: validEdges, rowGuides };
     }
 
     function parseDescriptionLocally(code, title, description, viewportWidth) {
@@ -743,7 +755,6 @@
         setPan({ x: 0, y: 0 });
       };
 
-      // Measure live canvas container and auto-wrap columns when container width changes
       useEffect(() => {
         const measure = () => {
           if (!canvasContainerRef.current) return;
@@ -1472,7 +1483,7 @@
                     <button
                       onClick={() => fitGraphToViewport(graph, canvasViewport)}
                       className="px-2.5 py-1 rounded border border-indigo-300 bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100"
-                      title="Fit entire wrapped graph inside visible screen"
+                      title="Fit entire serpentine graph inside visible screen"
                     >
                       Fit Screen
                     </button>
@@ -1591,30 +1602,71 @@
                         </marker>
                       </defs>
 
+                      {(graph.rowGuides || []).map((rg) => (
+                        <g key={rg.bandIdx}>
+                          <rect
+                            x={20}
+                            y={rg.top - 22}
+                            width={svgDimensions.width - 40}
+                            height={rg.height + 34}
+                            rx="14"
+                            fill="#ffffff"
+                            fillOpacity="0.45"
+                            stroke="#e2e8f0"
+                            strokeWidth="1"
+                          />
+                          <text
+                            x={34}
+                            y={rg.top - 7}
+                            fill="#64748b"
+                            fontSize="10"
+                            fontWeight="700"
+                            letterSpacing="0.04em"
+                          >
+                            {rg.isReversed
+                              ? "ROW " + (rg.bandIdx + 1) + " • SERPENTINE FLOW (RIGHT → LEFT)"
+                              : "ROW " + (rg.bandIdx + 1) + " • PROGRESSION FLOW (LEFT → RIGHT)"}
+                          </text>
+                        </g>
+                      ))}
+
                       {graph.edges.map((e, i) => {
                         const src = graph.nodes.find((n) => n.id === e.source);
                         const tgt = graph.nodes.find((n) => n.id === e.target);
                         if (!src || !tgt) return null;
                         const srcH = src.height || 86;
                         const tgtH = tgt.height || 86;
-                        const x1 = src.x + NODE_WIDTH;
-                        const y1 = src.y + srcH / 2;
-                        const x2 = tgt.x;
-                        const y2 = tgt.y + tgtH / 2;
                         const isHighlighted = lineageSet.has(src.id) && lineageSet.has(tgt.id);
 
                         let pathD = "";
-                        if (tgt.x >= src.x + NODE_WIDTH - 10) {
-                          // Normal forward connection on the same wrapped row band
-                          const cx = (x1 + x2) / 2;
-                          pathD = "M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2;
+                        const sameBand = (src.band ?? 0) === (tgt.band ?? 0);
+
+                        if (sameBand) {
+                          if (!src.isReversedRow) {
+                            // Left-to-Right row: exit right edge -> enter left edge
+                            const x1 = src.x + NODE_WIDTH;
+                            const y1 = src.y + srcH / 2;
+                            const x2 = tgt.x;
+                            const y2 = tgt.y + tgtH / 2;
+                            const cx = (x1 + x2) / 2;
+                            pathD = "M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2;
+                          } else {
+                            // Right-to-Left serpentine row: exit left edge -> enter right edge
+                            const x1 = src.x;
+                            const y1 = src.y + srcH / 2;
+                            const x2 = tgt.x + NODE_WIDTH;
+                            const y2 = tgt.y + tgtH / 2;
+                            const cx = (x1 + x2) / 2;
+                            pathD = "M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2;
+                          }
                         } else {
-                          // Wrapped row transition: route smoothly through the horizontal corridor between bands
-                          const midY = (src.y + srcH + tgt.y) / 2;
-                          pathD =
-                            "M " + x1 + " " + y1 +
-                            " C " + (x1 + 34) + " " + y1 + ", " + (x1 + 34) + " " + midY + ", " + ((x1 + x2) / 2) + " " + midY +
-                            " S " + (x2 - 34) + " " + y2 + ", " + x2 + " " + y2;
+                          // Vertical serpentine turn between rows: exit bottom center of source -> enter top center of target
+                          const x1 = src.x + NODE_WIDTH / 2;
+                          const y1 = src.y + srcH;
+                          const x2 = tgt.x + NODE_WIDTH / 2;
+                          const y2 = tgt.y;
+                          const cy = (y1 + y2) / 2;
+                          pathD = "M " + x1 + " " + y1 + " C " + x1 + " " + cy + ", " + x2 + " " + cy + ", " + x2 + " " + y2;
                         }
 
                         return (
@@ -1624,7 +1676,6 @@
                             fill="none"
                             stroke={isHighlighted ? "#4f46e5" : "#cbd5e1"}
                             strokeWidth={isHighlighted ? 2.5 : 1.75}
-                            strokeDasharray={tgt.x < src.x ? "5 4" : undefined}
                             markerEnd={isHighlighted ? "url(#arrow-active)" : "url(#arrow)"}
                           />
                         );
